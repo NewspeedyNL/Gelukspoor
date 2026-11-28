@@ -1,4 +1,6 @@
 import { CATS, CARDS } from "./cards.js";
+import { bouwDeck, verwerkFeedback, evolutiePakket, leesKaarten, REDENEN, opbouwActief } from "./engine.js";
+import { vanCode } from "./vragenlijst.js";
 import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup } from "./logic.js";
 
 // ---------- opslag (IndexedDB) ----------
@@ -52,6 +54,42 @@ async function resizePhoto(file, max = 1600) {
   return new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
 }
 
+// ---------- profiel en leren ----------
+const getProfiel = () => kvGet("profiel", null);
+const getLearned = () => kvGet("learned", {});
+const getMetingen = () => kvGet("metingen", []);
+async function getDeck() { return bouwDeck(await allCards(), await getProfiel(), await getLearned(), await getMetingen()); }
+const dagenSinds = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 864e5 : Infinity);
+const ZIN = { r: "rust", a: "bewegen", s: "mensen", m: "maken", v: "spanning" };
+function tagLabel(t) {
+  const [k, v] = t.includes(":") ? t.split(":") : [t, ""];
+  return ({ cat: catInfo(v)?.naam, zin: ZIN[v] && "zin in " + ZIN[v], size: { klein: "korte kaarten", mid: "middellange kaarten", groot: "lange kaarten" }[v],
+    en: "energie " + v, bud: ["gratis", "tot €25", "tot €75", "€75+"][v], sociaal: "met mensen", nieuw: "nieuwe ervaringen", int: v, need: v })[k] || t;
+}
+const helpPanel = () => `<div class="panel" style="border-left:6px solid #C2185B"><b>Je hoeft het niet alleen te doen</b>
+  <p class="hint" style="margin:6px 0">Denk je aan doodgaan of jezelf iets aandoen? Praat er vandaag over.</p>
+  <a class="btn" style="background:#C2185B;text-align:center;text-decoration:none" href="tel:113">Bel 113</a>
+  <a class="btn" style="background:#C2185B;text-align:center;text-decoration:none" href="tel:08000113">Bel 0800-0113 (gratis, 24/7)</a></div>`;
+
+async function importProfiel(code) {
+  const p = vanCode(code);
+  await kvSet("profiel", p);
+  const hist = await kvGet("profielen", []); hist.push({ datum: p.datum, who5: p.scores.who5, swls: p.scores.swls, phq: p.scores.phq9 ?? p.scores.phq2 });
+  await kvSet("profielen", hist);
+  return p;
+}
+
+async function screenDeckGebouwd(p) {
+  const d = await getDeck(); const s = p.samenvatting;
+  shell(`${p.vlaggen.crisis ? helpPanel() : ""}
+    <div class="panel"><b>Je deck is gebouwd</b><p style="margin:6px 0"><b>${d.actief}</b> kaarten passen bij jou${d.opbouw ? ", in opbouwmodus (klein en haalbaar)" : ""}.</p>
+      ${Object.entries(d.perCat).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<div class="d">${STYLE[c].icoon} ${esc(catInfo(c).naam)}: ${n}</div>`).join("")}</div>
+    <div class="panel"><b>Situatie</b><p>${esc(s.situatie || "-")}</p><b>Gevoel</b><p>${esc(s.gevoel)}</p><b>Behoefte</b><p>${esc(s.behoefte)}</p>
+      <b>Doel</b><p>${esc(s.doel)}</p><b>Stijl</b><p>${esc(s.stijl)}</p><p class="hint">${esc(s.advies)}</p></div>
+    <button class="btn gold" id="ok">Naar mijn kaarten</button>`, { title: "Jouw profiel", sub: "de kaarten passen zich aan jou aan", nav: false });
+  $("#ok").onclick = () => { tab = "kaarten"; route(); };
+}
+
 // ---------- weergave ----------
 let tab = "kaarten";
 function shell(html, { title = "Lichtpuntjes", sub = "kleine stappen terug naar wat je blij maakt", nav = true } = {}) {
@@ -70,7 +108,7 @@ const scoreButtons = (sel) => `<div class="scores">${Array.from({ length: 10 }, 
 
 async function route() {
   const active = await kvGet("active", null);
-  if (active && tab === "kaarten") return active.stap === "na" ? screenNa(active) : screenActief(active);
+  if (active && tab === "kaarten") return active.stap === "na" ? screenNa(active) : active.stap === "feedback" ? screenFeedback(active) : screenActief(active);
   ({ kaarten: screenHome, logboek: screenLogboek, inzicht: screenInzicht, meer: screenMeer })[tab]();
 }
 
@@ -81,7 +119,17 @@ async function screenHome() {
   const doneSet = new Set(logs.map((l) => l.nr));
   const cats = [...CATS, ...(cards.some((c) => c.cat === "E") ? [catInfo("E")] : [])];
   const parkedCards = cards.filter((c) => parked.includes(c.nr));
-  shell(`
+  const [prof, met] = [await getProfiel(), await getMetingen()];
+  const lastCheck = [prof?.datum, ...met.map((m) => m.datum)].filter(Boolean).sort().pop();
+  const banner = !prof ? `<div class="panel" style="border-left:6px solid var(--gold)"><b>Eerst jou leren kennen</b>
+      <p class="hint" style="margin:6px 0">Doe de vragenlijst (±15 min). Daarna worden de kaarten voor jou gekozen en leren ze van je ervaringen.</p>
+      <a class="btn gold" style="text-align:center;text-decoration:none" href="vragenlijst.html">Start de vragenlijst</a>
+      <button class="btn ghost" id="heb-code">Ik heb al een profielcode</button></div>`
+    : dagenSinds(prof.datum) > 60 ? `<div class="panel"><b>Tijd voor een nieuwe meting</b><p class="hint">Je profiel is ruim 2 maanden oud. Doe de vragenlijst opnieuw om te zien wat er veranderd is.</p>
+      <a class="btn ghost" style="text-align:center;text-decoration:none" href="vragenlijst.html">Vragenlijst opnieuw</a></div>`
+    : dagenSinds(lastCheck) > 14 ? `<div class="panel"><b>1-minuut check</b><p class="hint">5 korte vragen over de afgelopen 2 weken. Zo zie je of het beter gaat.</p>
+      <button class="btn ghost" id="check">Doe de check</button></div>` : "";
+  shell(`${prof?.vlaggen?.crisis ? helpPanel() : ""}${banner}
     <div class="panel"><b>${p.gedaan}</b> van ${p.totaal} lichtpuntjes beleefd
       <div class="bar"><i style="width:${(100 * p.gedaan) / p.totaal}%"></i></div>
       <div class="hint" style="margin-top:8px">${wk >= 3 ? `Mooi gemixt: ${wk} categorieën deze week.` : `Deze week ${wk} van de 3 categorieën. Een mix werkt het best.`}</div></div>
@@ -96,6 +144,8 @@ async function screenHome() {
     }).join("")}</div>`);
   document.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => screenVragen(b.dataset.cat)));
   $("#verras").onclick = () => screenVragen("ALL");
+  if ($("#heb-code")) $("#heb-code").onclick = () => { tab = "meer"; screenBeheer(); };
+  if ($("#check")) $("#check").onclick = screenCheck;
   document.querySelectorAll("[data-parked]").forEach((b) => (b.onclick = async () => {
     const c = cards.find((k) => k.nr === +b.dataset.parked); showCard(c, { cat: c.cat, fromParked: true, skip: [] });
   }));
@@ -130,7 +180,8 @@ async function screenVragen(cat) {
 async function draw(cat, skip = [], ctx = null) {
   const [cards, logs, parked] = [await allCards(), await DB.all("logs"), await kvGet("parked", [])];
   const loose = { tijd: 99999, energie: 3, zin: "*", plek: "x", wie: ["kids", "vriendin"], budget: 3 };
-  const { card: c, relaxed } = pickForMoment(cards, { cat, ctx: ctx || loose, hour: new Date().getHours(), doneNrs: logs.map((l) => l.nr), parkedNrs: parked, skipNrs: skip });
+  const deck = await getDeck();
+  const { card: c, relaxed } = pickForMoment(cards, { cat, ctx: ctx || loose, hour: new Date().getHours(), doneNrs: logs.map((l) => l.nr), parkedNrs: parked, skipNrs: skip, weights: deck.weights });
   if (!c) { alert("Geen kaart beschikbaar in deze categorie."); return route(); }
   showCard(c, { cat, skip, ctx, relaxed });
 }
@@ -203,16 +254,72 @@ async function screenNa(a) {
   $("#not").oninput = async () => { a.notitie = $("#not").value; await kvSet("active", a); };
   $("#terug").onclick = async () => { a.stap = "bezig"; await kvSet("active", a); route(); };
   document.querySelectorAll("[data-score]").forEach((b) => (b.onclick = async () => {
-    const na = clampScore(b.dataset.score);
-    await DB.put("logs", { nr: a.nr, cat: a.cat, titel: c.titel, voor: a.voor, na, notitie: $("#not").value, fotos: a.fotos, datum: new Date().toISOString() });
-    await DB.del("kv", "active");
-    const d = na - a.voor;
+    a.na = clampScore(b.dataset.score); a.notitie = $("#not").value; a.stap = "feedback"; await kvSet("active", a); route();
+  }));
+}
+
+async function screenFeedback(a) {
+  const cards = await allCards(); const c = cards.find((k) => k.nr === a.nr);
+  const fb = { oordeel: null, redenen: new Set() };
+  shell(`<div class="panel"><b>Was dit iets voor jou?</b>
+      <div class="opts" id="oordeel">${[["top", "👍 Top"], ["oke", "👌 Oké"], ["niets", "👎 Niets voor mij"]].map(([v, l]) => `<button data-o="${v}">${l}</button>`).join("")}</div></div>
+    <div class="panel"><b>Waarom?</b><div class="hint">Kies wat klopt. Hiermee passen de volgende kaarten zich aan.</div>
+      <div class="opts">${REDENEN.map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div>
+      <textarea id="waarom" placeholder="Of in je eigen woorden: dit is niets voor mij, want…" style="margin-top:10px"></textarea></div>
+    <button class="btn gold" id="opslaan">Opslaan</button>`, { title: c.titel, sub: `voor ${a.voor} → na ${a.na}`, nav: false });
+  document.querySelectorAll("[data-o]").forEach((b) => (b.onclick = () => {
+    fb.oordeel = b.dataset.o; document.querySelectorAll("[data-o]").forEach((x) => x.classList.toggle("on", x === b));
+    if (fb.oordeel === "niets" && !fb.redenen.size) document.querySelector('[data-r="niet_mijn_ding"]').click();
+  }));
+  document.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
+    const r = b.dataset.r; fb.redenen.has(r) ? fb.redenen.delete(r) : fb.redenen.add(r); b.classList.toggle("on", fb.redenen.has(r));
+  }));
+  $("#opslaan").onclick = async () => {
+    const tekst = $("#waarom").value.trim();
+    const log = { nr: a.nr, cat: a.cat, titel: c.titel, voor: a.voor, na: a.na, notitie: [a.notitie, tekst].filter(Boolean).join("\n\n"),
+      oordeel: fb.oordeel, redenen: [...fb.redenen], fotos: a.fotos, datum: new Date().toISOString() };
+    await DB.put("logs", log);
+    const { learned, wijzigingen } = verwerkFeedback(await getLearned(), c, { voor: a.voor, na: a.na, oordeel: fb.oordeel, redenen: [...fb.redenen], tekst }, cards);
+    await kvSet("learned", learned); await DB.del("kv", "active");
+    const d = a.na - a.voor;
+    const omhoog = wijzigingen.filter((w) => w.naar > w.van), omlaag = wijzigingen.filter((w) => w.naar < w.van);
     shell(`<div class="center"><div style="font-size:46px">${d > 0 ? "🌟" : d === 0 ? "🌤️" : "🌧️"}</div>
       <div class="big ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${d}</div>
-      <p>${d > 0 ? "Dit deed je goed. Onthoud dit gevoel." : d === 0 ? "Gedaan is gedaan. Ook dat telt." : "Niet elk lichtpuntje schijnt. Goed dat je het geprobeerd hebt, ook dat is informatie."}</p></div>
+      <p>${d > 0 ? "Dit deed je goed. Onthoud dit gevoel." : d === 0 ? "Gedaan is gedaan. Ook dat telt." : "Niet elk lichtpuntje schijnt. Ook dat is informatie."}</p></div>
+      ${wijzigingen.length || fb.redenen.size ? `<div class="panel"><b>Lichtpuntjes past zich aan</b>
+        ${fb.redenen.has("niet_mijn_ding") ? `<p class="d">Deze kaart komt niet meer terug.</p>` : ""}
+        ${omlaag.length ? `<p class="d">${omlaag.length} vergelijkbare kaart(en) lager gezet: ${omlaag.slice(0, 5).map((w) => esc(w.titel)).join(", ")}${omlaag.length > 5 ? "…" : ""}</p>` : ""}
+        ${omhoog.length ? `<p class="d">${omhoog.length} vergelijkbare kaart(en) vaker: ${omhoog.slice(0, 5).map((w) => esc(w.titel)).join(", ")}${omhoog.length > 5 ? "…" : ""}</p>` : ""}
+        ${fb.redenen.size ? `<p class="d">Meegenomen: ${[...fb.redenen].map((r) => REDENEN.find((x) => x[0] === r)[1].toLowerCase()).join(", ")}.</p>` : ""}</div>` : ""}
       <button class="btn gold" id="ok">Opgeslagen in je logboek</button>`, { title: "Lichtpuntje beleefd", sub: c.titel, nav: false });
     $("#ok").onclick = () => { tab = "kaarten"; route(); };
-  }));
+  };
+}
+
+// ---------- 1-minuut check (WHO-5) ----------
+const WHO5 = ["Ik voelde me opgewekt en in een goed humeur", "Ik voelde me rustig en ontspannen", "Ik voelde me actief en energiek",
+  "Ik werd fris en uitgerust wakker", "Mijn dagelijks leven was gevuld met dingen die me interesseren"];
+const WHO5_OPT = [[5, "De hele tijd"], [4, "Meestal"], [3, "Meer dan de helft"], [2, "Minder dan de helft"], [1, "Af en toe"], [0, "Nooit"]];
+function screenCheck() {
+  const ant = [];
+  const stap = () => {
+    if (ant.length === 5) return klaar();
+    shell(`<div class="panel"><div class="hint">Afgelopen 2 weken · ${ant.length + 1}/5</div><b>${WHO5[ant.length]}</b>
+      <div class="opts" style="flex-direction:column">${WHO5_OPT.map(([v, l]) => `<button data-w="${v}">${l}</button>`).join("")}</div></div>`, { title: "1-minuut check", sub: "WHO-5 welzijnsindex", nav: false });
+    document.querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { ant.push(+b.dataset.w); stap(); }));
+  };
+  const klaar = async () => {
+    const who5 = ant.reduce((a, b) => a + b, 0) * 4; const met = await getMetingen(); const prof = await getProfiel();
+    const vorige = [prof && { datum: prof.datum, who5: prof.scores.who5 }, ...met].filter(Boolean).sort((a, b) => a.datum.localeCompare(b.datum)).pop();
+    met.push({ datum: new Date().toISOString(), who5 }); await kvSet("metingen", met);
+    const opb = opbouwActief(prof, met);
+    shell(`<div class="center"><div class="big">${who5}</div><p class="hint">van de 100</p>
+      ${vorige ? `<p>${who5 > vorige.who5 ? `🌟 ${who5 - vorige.who5} punten hoger dan vorige keer.` : who5 < vorige.who5 ? `${vorige.who5 - who5} punten lager dan vorige keer. Kleine kaarten helpen dan het meest.` : "Gelijk aan vorige keer."}</p>` : ""}
+      <p class="hint">${who5 <= 28 ? "Dit is laag. Bespreek het met je huisarts; dat helpt echt." : who5 < 50 ? "Verlaagd welzijn." : "Goed welzijn."} ${opb ? "Kaarten staan in opbouwmodus." : prof?.vlaggen?.opbouw ? "Opbouwmodus is uit: je mag weer groter." : ""}</p></div>
+      <button class="btn gold" id="ok">Klaar</button>`, { title: "1-minuut check", sub: "opgeslagen", nav: false });
+    $("#ok").onclick = route;
+  };
+  stap();
 }
 
 // ---------- logboek ----------
@@ -244,7 +351,11 @@ async function screenInzicht() {
   const logs = await DB.all("logs"); const stats = categoryStats(logs);
   const max = Math.max(1, ...stats.map((s) => Math.abs(s.avgDelta)));
   const top = stats.filter((s) => s.avgDelta > 0).slice(0, 3);
-  shell(`
+  const prof = await getProfiel(), met = await getMetingen();
+  const trend = [prof && { datum: prof.datum, who5: prof.scores.who5 }, ...met].filter(Boolean).sort((a, b) => a.datum.localeCompare(b.datum));
+  const trendHtml = trend.length ? `<div class="panel"><b>Welzijn (WHO-5) door de tijd</b>${trend.map((t) => `<div style="margin-top:8px;font-size:14px">${fmtDate(t.datum)} <b style="float:right">${t.who5}</b>
+    <div class="bar"><i style="width:${t.who5}%;background:${t.who5 <= 28 ? "#C62828" : t.who5 < 50 ? "#D99A00" : "#2E7D32"}"></i></div></div>`).join("")}</div>` : "";
+  shell(`${trendHtml}
     ${logs.length < 8 ? `<div class="panel hint">Na een kaart of 8 tot 10 wordt dit betrouwbaar. Blijf mixen.</div>` : ""}
     ${top.length ? `<div class="panel"><b>Hier word jij blij van</b>${top.map((s) => `<p style="margin:8px 0 0">${STYLE[s.cat].icoon} ${esc(catInfo(s.cat).naam)}: gemiddeld <b class="up">+${s.avgDelta}</b></p>`).join("")}
       <div class="hint" style="margin-top:8px">Doe hier meer van.</div></div>` : ""}
@@ -258,8 +369,10 @@ async function screenInzicht() {
 
 // ---------- meer ----------
 async function screenMeer() {
-  const custom = await DB.all("custom");
+  const custom = (await DB.all("custom")).filter((c) => c.nr < 2000);
   shell(`
+    <button class="btn" id="beheer">⚙️ Beheer: profiel, deck en evolutie</button>
+    <a class="btn ghost" style="text-align:center;text-decoration:none" href="vragenlijst.html">📝 Vragenlijst (opnieuw) doen</a>
     <div class="panel"><b>💛 Eigen lichtpuntje toevoegen</b>
       <label class="l">Titel</label><input type="text" id="t">
       <label class="l">Opdracht</label><textarea id="o"></textarea>
@@ -284,6 +397,7 @@ async function screenMeer() {
   };
   document.querySelectorAll("[data-delc]").forEach((b) => (b.onclick = async () => { if (confirm("Verwijderen?")) { await DB.del("custom", +b.dataset.delc); route(); } }));
   $("#exp").onclick = exportBackup;
+  $("#beheer").onclick = screenBeheer;
   $("#imp").onchange = (e) => importBackup(e.target.files[0]);
 }
 
@@ -291,7 +405,8 @@ const toDataUrl = (b) => new Promise((r) => { const f = new FileReader(); f.onlo
 async function exportBackup() {
   const logs = await DB.all("logs");
   for (const l of logs) l.fotos = await Promise.all((l.fotos || []).map(toDataUrl));
-  const data = { app: "lichtpuntjes", versie: 1, datum: new Date().toISOString(), logs, custom: await DB.all("custom"), parked: await kvGet("parked", []) };
+  const data = { app: "lichtpuntjes", versie: 1, datum: new Date().toISOString(), logs, custom: await DB.all("custom"), parked: await kvGet("parked", []),
+    profiel: await getProfiel(), learned: await getLearned(), metingen: await getMetingen(), profielen: await kvGet("profielen", []) };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   a.download = `lichtpuntjes-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
@@ -305,8 +420,66 @@ async function importBackup(file) {
     for (const l of data.logs) { l.fotos = await Promise.all((l.fotos || []).map((u) => fetch(u).then((r) => r.blob()))); await DB.put("logs", l); }
     for (const c of data.custom) await DB.put("custom", c);
     await kvSet("parked", data.parked || []);
+    for (const k of ["profiel", "learned", "metingen", "profielen"]) if (data[k] != null) await kvSet(k, data[k]);
     alert("Back-up teruggezet."); route();
   } catch (e) { alert("Terugzetten mislukt: " + e.message); }
+}
+
+// ---------- beheer ----------
+async function screenBeheer() {
+  const [prof, learned, deck, cards] = [await getProfiel(), await getLearned(), await getDeck(), await allCards()];
+  const byNr = Object.fromEntries(cards.map((c) => [c.nr, c]));
+  const tags = Object.entries(learned.tag || {}).sort((a, b) => b[1] - a[1]);
+  const top = deck.items.filter((x) => x.w > 0).slice(0, 8), bank = deck.items.filter((x) => x.w > 0 && x.w < 0.35);
+  const claude = cards.filter((c) => c.nr >= 2000);
+  shell(`
+    <div class="panel"><b>Profiel</b>${prof ? `<p class="d">Van ${fmtDate(prof.datum)}</p><p style="font-size:15px">${esc(prof.samenvatting.gevoel)}</p>
+      <p style="font-size:15px">${esc(prof.samenvatting.behoefte)} Doel: ${esc(prof.samenvatting.doel)}.</p>` : `<p class="hint">Nog geen profiel.</p>`}
+      <label class="l">Profielcode plakken</label><textarea id="code" placeholder="LP-PROFIEL-1:…"></textarea>
+      <button class="btn" id="imp-prof">Profiel invoeren en deck bouwen</button></div>
+    <div class="panel"><b>Jouw deck</b><p class="d">${deck.actief} actieve kaarten${deck.opbouw ? " · opbouwmodus aan" : ""} · ${(learned.retired || []).length} uitgezet · ${claude.length} van Claude</p>
+      <p style="margin:10px 0 4px"><b>Grootste kans</b></p>${top.map((x) => `<div class="d">${STYLE[x.card.cat].icoon} ${esc(x.card.titel)} <span style="float:right">${x.w.toFixed(2)}</span></div>`).join("")}
+      ${bank.length ? `<p style="margin:10px 0 4px"><b>Reservebank</b> <span class="hint">(komt zelden)</span></p>${bank.slice(0, 10).map((x) => `<div class="d">${esc(x.card.titel)}</div>`).join("")}` : ""}
+      ${(learned.retired || []).length ? `<p style="margin:10px 0 4px"><b>Uitgezet</b></p>${learned.retired.map((n) => `<div class="log" style="margin:4px 0"><div class="d">${esc(byNr[n]?.titel || "#" + n)}</div>
+        <button class="btn ghost small delta" data-terug="${n}">Terugzetten</button></div>`).join("")}` : ""}</div>
+    <div class="panel"><b>Wat Lichtpuntjes over je geleerd heeft</b>${tags.length ? `
+      <p class="d" style="margin-top:6px">Meer van: ${tags.filter(([, v]) => v > 1.05).slice(0, 6).map(([t]) => esc(tagLabel(t))).join(", ") || "-"}</p>
+      <p class="d">Minder van: ${tags.filter(([, v]) => v < 0.95).slice(-6).reverse().map(([t]) => esc(tagLabel(t))).join(", ") || "-"}</p>` : `<p class="hint">Nog niets. Beoordeel na elke kaart, dan leert de app.</p>`}</div>
+    <div class="panel"><b>✦ Evolutie met Claude</b>
+      <p class="hint" style="margin:6px 0">1. Maak het pakket en kopieer het. 2. Plak het in een chat met Claude. 3. Plak Claudes antwoord hieronder. Het pakket bevat je profiel en ervaringen; alleen jij deelt het.</p>
+      <button class="btn" id="pakket">Maak en kopieer evolutie-pakket</button>
+      <label class="l">Antwoord van Claude</label><textarea id="antw" placeholder="Plak hier het hele antwoord"></textarea>
+      <button class="btn gold" id="toevoegen">Nieuwe kaarten toevoegen</button>
+      ${claude.length ? `<p style="margin:10px 0 4px"><b>Kaarten van Claude</b></p>${claude.map((c) => `<div class="log" style="margin:4px 0"><div class="d">${STYLE[c.cat].icoon} ${esc(c.titel)}</div>
+        <button class="btn ghost small delta" data-delc="${c.nr}">✕</button></div>`).join("")}` : ""}</div>
+    <button class="btn ghost" id="reset-leren" style="color:#C62828">Geleerde voorkeuren wissen</button>`, { title: "Beheer", sub: "profiel, deck en evolutie" });
+  $("#imp-prof").onclick = async () => { try { const p = await importProfiel($("#code").value); screenDeckGebouwd(p); } catch (e) { alert(e.message); } };
+  document.querySelectorAll("[data-terug]").forEach((b) => (b.onclick = async () => {
+    const L = await getLearned(); L.retired = (L.retired || []).filter((n) => n !== +b.dataset.terug); await kvSet("learned", L); screenBeheer();
+  }));
+  document.querySelectorAll("[data-delc]").forEach((b) => (b.onclick = async () => { if (confirm("Kaart verwijderen?")) { await DB.del("custom", +b.dataset.delc); screenBeheer(); } }));
+  $("#pakket").onclick = async () => {
+    const txt = evolutiePakket({ profile: prof, logs: await DB.all("logs"), learned, cards, deck, metingen: await getMetingen() });
+    try { await navigator.clipboard.writeText(txt); alert("Gekopieerd. Plak het nu in Claude."); } catch { $("#antw").value = txt; alert("Kopiëren lukte niet automatisch: het pakket staat in het tekstvak, kopieer het daar."); }
+  };
+  $("#toevoegen").onclick = async () => {
+    const r = leesKaarten($("#antw").value, cards.map((c) => c.nr));
+    if (!r.kaarten.length && !r.uitzetten.length) return alert(r.fouten.join("\n") || "Niets gevonden.");
+    for (const k of r.kaarten) await DB.put("custom", k);
+    if (r.uitzetten.length) { const L = await getLearned(); L.retired = [...new Set([...(L.retired || []), ...r.uitzetten])]; await kvSet("learned", L); }
+    alert(`${r.kaarten.length} kaarten toegevoegd${r.uitzetten.length ? `, ${r.uitzetten.length} uitgezet` : ""}.${r.fouten.length ? "\n" + r.fouten.join("\n") : ""}`);
+    screenBeheer();
+  };
+  $("#reset-leren").onclick = async () => { if (confirm("Alles wat de app geleerd heeft wissen? Je logboek blijft.")) { await kvSet("learned", {}); screenBeheer(); } };
+}
+
+async function startup() {
+  let pending = null; try { pending = localStorage.getItem("lp-profiel-pending"); } catch {}
+  if (pending) {
+    try { localStorage.removeItem("lp-profiel-pending"); const p = await importProfiel(pending); return screenDeckGebouwd(p); }
+    catch (e) { alert("Profiel invoeren mislukt: " + e.message); }
+  }
+  route();
 }
 
 // Chrome 'Desktopsite' negeert de viewport: dan zelf inzoomen tot telefoonbreedte
@@ -318,4 +491,4 @@ fixScale();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 navigator.storage?.persist?.();
-route();
+startup();

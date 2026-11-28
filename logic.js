@@ -71,18 +71,22 @@ export function score(card, ctx, done) {
  * Kies een kaart die nu past. Geeft { card, relaxed } terug:
  * relaxed=true als niets paste en de eisen zijn losgelaten.
  */
-export function pickForMoment(cards, { cat = "ALL", ctx = DEFAULT_CTX, hour = 12, doneNrs = [], parkedNrs = [], skipNrs = [], rng = Math.random } = {}) {
+export function pickForMoment(cards, { cat = "ALL", ctx = DEFAULT_CTX, hour = 12, doneNrs = [], parkedNrs = [], skipNrs = [], weights = null, rng = Math.random } = {}) {
   const done = new Set(doneNrs), excl = new Set([...parkedNrs, ...skipNrs]);
-  const base = cards.filter((c) => (cat === "ALL" || c.cat === cat) && !excl.has(c.nr));
-  const fit = base.filter((c) => pastNu(c, ctx, hour));
+  const w = (c) => (weights ? weights[c.nr] ?? 1 : 1);
+  const base = cards.filter((c) => (cat === "ALL" || c.cat === cat) && !excl.has(c.nr) && w(c) > 0);
+  let fit = base.filter((c) => pastNu(c, ctx, hour));
+  if (ctx.plek === "o") { const out = fit.filter((c) => c.plek !== "i"); if (out.length) fit = out; }
+  if (ctx.zin !== "*") { const z = fit.filter((c) => c.zin === ctx.zin); if (z.length) fit = z; }
   if (!fit.length) {
-    const card = pickCard(cards, { cat, doneNrs, parkedNrs, skipNrs, rng });
+    const card = pickCard(cards.filter((c) => w(c) > 0), { cat, doneNrs, parkedNrs, skipNrs, rng }) || pickCard(cards, { cat, doneNrs, parkedNrs, skipNrs, rng });
     return { card, relaxed: !!card };
   }
-  const scored = fit.map((c) => [c, score(c, ctx, done)]);
-  const best = Math.max(...scored.map(([, s]) => s));
-  const pool = scored.filter(([, s]) => s >= best - 1).map(([c]) => c);
-  return { card: pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))], relaxed: false };
+  // gewogen loting: profielgewicht x (nog niet gedaan = 3x zo kansrijk)
+  const ws = fit.map((c) => w(c) * (done.has(c.nr) ? 1 : 3) * (score(c, ctx, done) + 1));
+  let r = rng() * ws.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < fit.length; i++) { r -= ws[i]; if (r < 0) return { card: fit[i], relaxed: false }; }
+  return { card: fit[fit.length - 1], relaxed: false };
 }
 
 /** Gemiddeld verschil (na - voor) per categorie, beste eerst. */

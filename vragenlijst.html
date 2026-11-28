@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2A3560">
+<title>Lichtpuntjes – vragenlijst</title>
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root{--ink:#2B2A33;--grey:#6B6875;--bg:#F6F4EF;--navy:#2A3560;--gold:#D99A00}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:linear-gradient(120deg,var(--navy),#7a5a2a 70%,var(--gold));color:#fff;padding:calc(16px + env(safe-area-inset-top)) 20px 20px;border-radius:0 0 26px 26px}
+header h1{margin:0;font:700 24px Georgia,serif;font-style:italic}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+.bar{height:6px;background:rgba(255,255,255,.3);border-radius:3px;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;background:#FFE7A3;transition:width .3s}
+main{padding:18px 16px 40px;max-width:560px;margin:0 auto}
+.pre{color:var(--grey);font-size:14px;margin-bottom:4px}
+h2{font:700 22px/1.3 Georgia,serif;font-style:italic;margin:0 0 16px}
+.opt{display:block;width:100%;text-align:left;background:#fff;border:1.5px solid #ddd;border-radius:14px;padding:14px 16px;margin:8px 0;font:500 16px system-ui;color:var(--ink);cursor:pointer}
+.opt.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:15px;font:600 16px system-ui;margin:10px 0;color:#fff;background:var(--navy);cursor:pointer}
+.btn.gold{background:var(--gold)}.btn.ghost{background:#fff;color:var(--ink);border:1.5px solid #ddd}
+textarea{width:100%;min-height:110px;border:1.5px solid #ddd;border-radius:12px;padding:12px;font:15px system-ui}
+.panel{background:#fff;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.hint{color:var(--grey);font-size:14px}.sec{display:inline-block;font:700 12px system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);margin-bottom:8px}
+.alert{background:#FBE9EC;border-left:6px solid #C2185B}
+a.call{display:block;text-align:center;background:#C2185B;color:#fff;border-radius:14px;padding:14px;font-weight:700;text-decoration:none;margin:8px 0}
+code{word-break:break-all;font-size:11px}
+</style>
+</head>
+<body>
+<header><h1>Lichtpuntjes</h1><p id="sub">vragenlijst</p><div class="bar"><i id="bar" style="width:0"></i></div></header>
+<main id="m"></main>
+<script type="module">
+import { VRAGEN, SECTIES, volgende, opschonen, voortgang, profiel, naarCode, isCrisis, optiesVan } from "./vragenlijst.js";
+const KEY = "lp-vragenlijst";
+let st; try { st = JSON.parse(localStorage.getItem(KEY)) || null; } catch { st = null; }
+st ??= { a: {}, hist: [], start: false };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function bar() { const v = voortgang(st.a); $("#bar").style.width = (100 * v.klaar / v.totaal) + "%"; }
+
+function intro() {
+  $("#sub").textContent = "vragenlijst · ongeveer 15 minuten";
+  $("#m").innerHTML = `<div class="panel"><h2>Eerst jou leren kennen</h2>
+    <p>Deze vragenlijst bouwt je profiel: je situatie, hoe je je voelt, wat je nodig hebt en wat je wilt. Daarna maakt Lichtpuntjes jouw kaarten.</p>
+    <p class="hint">Hij bevat erkende vragenlijsten (o.a. WHO-5, PHQ-9, GAD-7, De Jong Gierveld, TIPI). Welke vragen je krijgt, hangt af van je antwoorden. Dit is geen diagnose. Alles blijft op je telefoon.</p>
+    <p class="hint">Antwoord eerlijk en snel: je eerste ingeving is meestal de beste.</p></div>
+    <button class="btn gold" id="go">${Object.keys(st.a).length ? "Verder waar je was" : "Start"}</button>
+    ${Object.keys(st.a).length ? `<button class="btn ghost" id="reset">Opnieuw beginnen</button>` : ""}`;
+  $("#go").onclick = () => { st.start = true; save(); render(); };
+  if ($("#reset")) $("#reset").onclick = () => { if (confirm("Alle antwoorden wissen?")) { st = { a: {}, hist: [], start: true }; save(); render(); } };
+}
+
+function antwoord(q, v) {
+  st.a[q.id] = v; st.hist.push(q.id); st.a = opschonen(st.a); save();
+  if (isCrisis(q.id, v)) return crisis();
+  render();
+}
+
+function crisis() {
+  $("#m").innerHTML = `<div class="panel alert"><h2>Dank je dat je dit eerlijk invult</h2>
+    <p>Gedachten aan doodgaan of jezelf iets aandoen zijn zwaar om mee rond te lopen. Je hoeft dat niet alleen te doen. Praat er vandaag met iemand over.</p>
+    <a class="call" href="tel:113">Bel 113</a><a class="call" href="tel:08000113">Bel 0800-0113 (gratis, 24/7)</a>
+    <p class="hint">Of chat via <a href="https://www.113.nl" target="_blank" rel="noopener">113.nl</a>. Bij direct gevaar: 112. Je huisarts kan je ook verder helpen.</p></div>
+    <button class="btn" id="v">Verder met de vragenlijst</button>`;
+  $("#v").onclick = render;
+}
+
+function vraag(q) {
+  const v = voortgang(st.a);
+  $("#sub").textContent = `${SECTIES[q.s]} · vraag ${v.klaar + 1} van ~${v.totaal}`; bar();
+  const opts = optiesVan(q, st.a);
+  const cur = st.a[q.id];
+  let body = "";
+  if (q.type === "scale" || q.type === "choice") body = opts.map(([val, l]) => `<button class="opt" data-v='${JSON.stringify(val)}'>${esc(l)}</button>`).join("");
+  if (q.type === "multi") body = opts.map(([val, l]) => `<button class="opt" data-m='${JSON.stringify(val)}'>${esc(l)}</button>`).join("") +
+    `<button class="btn" id="verder">Verder</button>`;
+  if (q.type === "text") body = `<textarea id="txt" placeholder="Schrijf wat in je opkomt">${esc(cur || "")}</textarea><button class="btn" id="verder">Verder</button>
+    ${q.optional ? `<button class="btn ghost" id="skip">Overslaan</button>` : ""}`;
+  $("#m").innerHTML = `<span class="sec">${SECTIES[q.s]}</span>${q.pre ? `<div class="pre">${esc(q.pre)}</div>` : ""}<h2>${esc(q.t)}</h2>${body}
+    ${q.max ? `<div class="hint">Maximaal ${q.max}.</div>` : ""}
+    ${st.hist.length ? `<button class="btn ghost" id="terug">‹ Vorige vraag</button>` : ""}`;
+  document.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => antwoord(q, JSON.parse(b.dataset.v))));
+  const sel = new Set();
+  document.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => {
+    const val = JSON.parse(b.dataset.m);
+    if (sel.has(val)) sel.delete(val); else { if (q.max && sel.size >= q.max) return; sel.add(val); }
+    b.classList.toggle("on", sel.has(val));
+  }));
+  if ($("#verder")) $("#verder").onclick = () => {
+    if (q.type === "multi") { if (!sel.size) return alert("Kies minstens één optie."); antwoord(q, [...sel]); }
+    else { const t = $("#txt").value.trim(); if (!t && !q.optional) return; antwoord(q, t); }
+  };
+  if ($("#skip")) $("#skip").onclick = () => antwoord(q, "");
+  if ($("#terug")) $("#terug").onclick = () => { const id = st.hist.pop(); delete st.a[id]; st.a = opschonen(st.a); save(); render(); };
+  scrollTo(0, 0);
+}
+
+function resultaat() {
+  bar(); $("#sub").textContent = "jouw profiel";
+  const p = profiel(st.a), s = p.samenvatting, code = naarCode(p);
+  $("#m").innerHTML = `
+    ${p.vlaggen.crisis || p.vlaggen.huisarts ? `<div class="panel alert"><b>Belangrijk</b><p>${esc(s.advies)}</p>
+      ${p.vlaggen.crisis ? `<a class="call" href="tel:113">Bel 113</a>` : ""}</div>` : ""}
+    <div class="panel"><b>Situatie</b><p>${esc(s.situatie || "-")}</p><b>Gevoel</b><p>${esc(s.gevoel)}</p>
+      <b>Behoefte</b><p>${esc(s.behoefte)}</p><b>Doel</b><p>${esc(s.doel)}</p><b>Stijl</b><p>${esc(s.stijl)}</p>
+      ${!p.vlaggen.huisarts ? `<p class="hint">${esc(s.advies)}</p>` : ""}</div>
+    <button class="btn gold" id="direct">✦ Zet in Lichtpuntjes en bouw mijn kaarten</button>
+    <div class="panel"><b>Of kopieer je profielcode</b><div class="hint">Plak hem in Lichtpuntjes bij Meer → Beheer → Profiel invoeren.</div>
+      <button class="btn" id="kopie">Kopieer profielcode</button><code>${esc(code.slice(0, 80))}…</code></div>
+    <button class="btn ghost" id="aanpassen">Antwoorden aanpassen (vorige vraag)</button>
+    <p class="hint">Instrumenten: WHO-5 (WHO, CC BY-NC-SA 3.0 IGO), PHQ-9 en GAD-7 (Spitzer, Kroenke, Williams e.a.), SWLS (Diener e.a.), De Jong Gierveld-schaal, TIPI (Gosling e.a.), AUDIT-C (WHO). Eigen Nederlandse weergave. Geen diagnose.</p>`;
+  $("#direct").onclick = () => { try { localStorage.setItem("lp-profiel-pending", code); } catch {} location.href = "index.html"; };
+  $("#kopie").onclick = async () => { try { await navigator.clipboard.writeText(code); alert("Gekopieerd!"); } catch { prompt("Kopieer deze code:", code); } };
+  $("#aanpassen").onclick = () => { const id = st.hist.pop(); delete st.a[id]; save(); render(); };
+}
+
+function render() {
+  if (!st.start) return intro();
+  const q = volgende(st.a);
+  q ? vraag(q) : resultaat();
+}
+render();
+</script>
+</body>
+</html>
