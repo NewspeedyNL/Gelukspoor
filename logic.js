@@ -30,6 +30,61 @@ export function pickCard(cards, { cat = "ALL", doneNrs = [], parkedNrs = [], ski
   return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
 }
 
+// ---------- afstemmen op het moment ----------
+export const VRAGEN = [
+  { id: "tijd", vraag: "Hoeveel tijd heb je?", opties: [[20, "15 min"], [60, "1 uur"], [180, "2-3 uur"], [300, "Halve dag"], [99999, "Hele dag+"]] },
+  { id: "energie", vraag: "Hoeveel energie heb je?", opties: [[1, "Weinig"], [2, "Gewoon"], [3, "Veel"]] },
+  { id: "zin", vraag: "Waar heb je zin in?", opties: [["r", "Rust"], ["a", "Bewegen"], ["s", "Mensen"], ["m", "Iets maken"], ["v", "Spanning"], ["*", "Maakt niet uit"]] },
+  { id: "plek", vraag: "Binnen of buiten?", opties: [["i", "Binnen"], ["o", "Buiten, mooi weer"], ["x", "Maakt niet uit"]] },
+  { id: "wie", vraag: "Wie is er bij je?", multi: true, opties: [["kids", "Kids"], ["vriendin", "Vriendin"]] },
+  { id: "budget", vraag: "Budget nu?", opties: [[0, "Gratis"], [1, "Tot €25"], [2, "Tot €75"], [3, "Mag meer"]] },
+];
+export const DEFAULT_CTX = { tijd: 60, energie: 2, zin: "*", plek: "x", wie: [], budget: 1 };
+
+/** Ochtend (<11u), middag/avond (>=15u) of anders. */
+export const momentVan = (hour) => (hour < 11 ? "o" : hour >= 15 ? "a" : "m");
+
+/** Harde eisen: past de kaart nu? Kaarten zonder tags (eigen kaarten) passen altijd. */
+export function pastNu(card, ctx, hour) {
+  if (card.min == null) return true;
+  if (card.min > ctx.tijd) return false;
+  if (card.energie > ctx.energie) return false;
+  if ((card.budgetNiv ?? 0) > ctx.budget) return false;
+  if (ctx.plek === "i" && card.plek === "o") return false;
+  if (card.cat === "K" && !ctx.wie.includes("kids")) return false;
+  if (card.cat === "V" && !ctx.wie.includes("vriendin")) return false;
+  if (card.moment === "o" && momentVan(hour) !== "o") return false;
+  if (card.moment === "a" && momentVan(hour) !== "a") return false;
+  return true;
+}
+
+/** Zachte voorkeur: hoger is beter. */
+export function score(card, ctx, done) {
+  let s = done.has(card.nr) ? 0 : 3;
+  if (ctx.zin !== "*" && card.zin === ctx.zin) s += 4;
+  if (ctx.plek === "o" && card.plek !== "i") s += 2;
+  if (ctx.plek === "i" && card.plek === "i") s += 1;
+  return s;
+}
+
+/**
+ * Kies een kaart die nu past. Geeft { card, relaxed } terug:
+ * relaxed=true als niets paste en de eisen zijn losgelaten.
+ */
+export function pickForMoment(cards, { cat = "ALL", ctx = DEFAULT_CTX, hour = 12, doneNrs = [], parkedNrs = [], skipNrs = [], rng = Math.random } = {}) {
+  const done = new Set(doneNrs), excl = new Set([...parkedNrs, ...skipNrs]);
+  const base = cards.filter((c) => (cat === "ALL" || c.cat === cat) && !excl.has(c.nr));
+  const fit = base.filter((c) => pastNu(c, ctx, hour));
+  if (!fit.length) {
+    const card = pickCard(cards, { cat, doneNrs, parkedNrs, skipNrs, rng });
+    return { card, relaxed: !!card };
+  }
+  const scored = fit.map((c) => [c, score(c, ctx, done)]);
+  const best = Math.max(...scored.map(([, s]) => s));
+  const pool = scored.filter(([, s]) => s >= best - 1).map(([c]) => c);
+  return { card: pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))], relaxed: false };
+}
+
 /** Gemiddeld verschil (na - voor) per categorie, beste eerst. */
 export function categoryStats(logs) {
   const by = {};

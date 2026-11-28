@@ -1,5 +1,5 @@
 import { CATS, CARDS } from "./cards.js";
-import { STYLE, pickCard, categoryStats, catsThisWeek, progress, clampScore, validBackup } from "./logic.js";
+import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup } from "./logic.js";
 
 // ---------- opslag (IndexedDB) ----------
 const DB = (() => {
@@ -94,22 +94,48 @@ async function screenHome() {
       return `<button class="cat" data-cat="${c.id}" style="background:linear-gradient(150deg,${STYLE[c.id].kleur},${STYLE[c.id].kleur}cc)">
         <span class="ic">${STYLE[c.id].icoon}</span><span class="cnt">${g}/${n.length}</span><b>${esc(c.naam)}</b><small>${esc(c.sub)}</small></button>`;
     }).join("")}</div>`);
-  document.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => draw(b.dataset.cat)));
-  $("#verras").onclick = () => draw("ALL");
+  document.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => screenVragen(b.dataset.cat)));
+  $("#verras").onclick = () => screenVragen("ALL");
   document.querySelectorAll("[data-parked]").forEach((b) => (b.onclick = async () => {
     const c = cards.find((k) => k.nr === +b.dataset.parked); showCard(c, { cat: c.cat, fromParked: true, skip: [] });
   }));
 }
 
-// ---------- kaart trekken ----------
-async function draw(cat, skip = []) {
-  const [cards, logs, parked] = [await allCards(), await DB.all("logs"), await kvGet("parked", [])];
-  const c = pickCard(cards, { cat, doneNrs: logs.map((l) => l.nr), parkedNrs: parked, skipNrs: skip });
-  if (!c) { alert("Geen kaart beschikbaar in deze categorie."); return route(); }
-  showCard(c, { cat, skip });
+// ---------- even afstemmen ----------
+async function screenVragen(cat) {
+  const ctx = { ...DEFAULT_CTX, ...(await kvGet("ctx", {})) };
+  const ci = cat === "ALL" ? { naam: "Verras me", sub: "uit alle categorieën" } : catInfo(cat);
+  const isOn = (q, v) => (q.multi ? ctx[q.id].includes(v) : ctx[q.id] === v);
+  const render = () => {
+    shell(VRAGEN.map((q) => `<div class="panel"><b>${q.vraag}</b>${q.multi ? `<div class="hint">Tik aan wie er is. Niemand = alleen.</div>` : ""}
+      <div class="opts">${q.opties.map(([v, l]) => `<button data-q="${q.id}" data-v="${v}" class="${isOn(q, v) ? "on" : ""}">${l}</button>`).join("")}</div></div>`).join("") +
+      `<button class="btn gold" id="trek">✦ Trek een kaart die nu past</button>
+       <button class="btn ghost" id="zomaar">Overslaan, trek zomaar</button><button class="btn ghost" id="terug">Terug</button>`,
+    { title: ci.naam, sub: "even afstemmen op nu", nav: false });
+    document.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => {
+      const q = VRAGEN.find((x) => x.id === b.dataset.q);
+      const v = typeof q.opties[0][0] === "number" ? +b.dataset.v : b.dataset.v;
+      if (q.multi) ctx[q.id] = ctx[q.id].includes(v) ? ctx[q.id].filter((x) => x !== v) : [...ctx[q.id], v];
+      else ctx[q.id] = v;
+      const y = scrollY; render(); scrollTo(0, y);
+    }));
+    $("#trek").onclick = async () => { await kvSet("ctx", ctx); draw(cat, [], ctx); };
+    $("#zomaar").onclick = () => draw(cat, [], null);
+    $("#terug").onclick = route;
+  };
+  render();
 }
 
-function showCard(c, { cat, skip, fromParked = false }) {
+// ---------- kaart trekken ----------
+async function draw(cat, skip = [], ctx = null) {
+  const [cards, logs, parked] = [await allCards(), await DB.all("logs"), await kvGet("parked", [])];
+  const loose = { tijd: 99999, energie: 3, zin: "*", plek: "x", wie: ["kids", "vriendin"], budget: 3 };
+  const { card: c, relaxed } = pickForMoment(cards, { cat, ctx: ctx || loose, hour: new Date().getHours(), doneNrs: logs.map((l) => l.nr), parkedNrs: parked, skipNrs: skip });
+  if (!c) { alert("Geen kaart beschikbaar in deze categorie."); return route(); }
+  showCard(c, { cat, skip, ctx, relaxed });
+}
+
+function showCard(c, { cat, skip, ctx = null, relaxed = false, fromParked = false }) {
   const st = STYLE[c.cat]; const ci = catInfo(c.cat);
   shell(`
     <div class="stage"><div class="flip" id="flip">
@@ -121,6 +147,7 @@ function showCard(c, { cat, skip, fromParked = false }) {
         <div class="bd">${esc(c.opdracht)}</div>
         <div class="chips">${[c.duur, c.budget, "nodig: " + c.nodig].map((t) => `<span class="chip" style="color:${st.kleur};border-color:${st.kleur}55">${esc(t)}</span>`).join("")}</div>
       </div></div></div>
+    ${relaxed ? `<div class="panel hint">Niets paste precies bij nu, dus deze kaart is ruimer gekozen.</div>` : ""}
     <div id="acts" style="visibility:hidden">
       <button class="btn" id="start" style="background:${st.kleur}">Start dit lichtpuntje</button>
       ${fromParked ? `<button class="btn ghost" id="unpark">Haal uit geparkeerd</button>` :
@@ -138,7 +165,7 @@ function showCard(c, { cat, skip, fromParked = false }) {
   if (fromParked) $("#unpark").onclick = async () => { await removeParked(c.nr); route(); };
   else {
     $("#park").onclick = async () => { const p = await kvGet("parked", []); if (!p.includes(c.nr)) p.push(c.nr); await kvSet("parked", p); route(); };
-    $("#next").onclick = () => draw(cat, [...skip, c.nr]);
+    $("#next").onclick = () => draw(cat, [...skip, c.nr], ctx);
   }
 }
 const removeParked = async (nr) => kvSet("parked", (await kvGet("parked", [])).filter((n) => n !== nr));
@@ -281,6 +308,13 @@ async function importBackup(file) {
     alert("Back-up teruggezet."); route();
   } catch (e) { alert("Terugzetten mislukt: " + e.message); }
 }
+
+// Chrome 'Desktopsite' negeert de viewport: dan zelf inzoomen tot telefoonbreedte
+function fixScale() {
+  const sw = screen.width;
+  if (matchMedia("(pointer:coarse)").matches && sw && innerWidth > sw * 1.3) document.documentElement.style.zoom = (innerWidth / sw).toFixed(3);
+}
+fixScale();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 navigator.storage?.persist?.();
