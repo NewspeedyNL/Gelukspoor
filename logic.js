@@ -89,6 +89,45 @@ export function pickForMoment(cards, { cat = "ALL", ctx = DEFAULT_CTX, hour = 12
   return { card: fit[fit.length - 1], relaxed: false };
 }
 
+// ---------- opdrachten van meerdere dagen ----------
+/** Aantal dagen van een kaart: expliciet veld, of afgeleid uit de duur ("10 min x 7", "5 dagen", "1 week", "weken"). */
+export function dagenVan(card) {
+  if (Number.isFinite(card?.dagen) && card.dagen >= 1) return Math.min(60, Math.round(card.dagen));
+  const d = String(card?.duur || "").toLowerCase();
+  const m = d.match(/x\s*(\d+)/) || d.match(/(\d+)\s*dag/);
+  if (m) return Math.min(60, Math.max(1, +m[1]));
+  if (/\bweken\b/.test(d)) return 28;
+  if (/\bweek\b/.test(d)) return 7;
+  return 1;
+}
+
+/** Lokale datum als YYYY-MM-DD. */
+export const isoDag = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+
+/** Dagnummer sinds start (startdag = dag 1), op kalenderdagen in lokale tijd. */
+export function dagNummer(start, now = new Date()) {
+  const a = new Date(isoDag(start) + "T12:00:00"), b = new Date(isoDag(now) + "T12:00:00");
+  return Math.max(1, Math.round((b - a) / 864e5) + 1);
+}
+
+/** Status van een lopende opdracht. */
+export function lopendStatus(item, now = new Date()) {
+  const dag = dagNummer(item.start, now), totaal = item.dagen || 1;
+  const vandaag = isoDag(now);
+  const checkins = item.checkins || [];
+  const gedaan = checkins.reduce((t, c) => t + (c.gedaan === "ja" ? 1 : c.gedaan === "deels" ? 0.5 : 0), 0);
+  return {
+    dag: Math.min(dag, Math.max(totaal, dag)), totaal, meerdaags: totaal > 1,
+    vandaagIngevuld: checkins.some((c) => isoDag(c.datum) === vandaag),
+    afronden: dag >= totaal, overtijd: dag > totaal, gedaanDagen: gedaan, tussenstanden: checkins.length,
+  };
+}
+
+/** Kaarten die meetellen voor voortgang: alleen kaarten met gewicht > 0 (of alle als er geen gewichten zijn). */
+export function telbaar(cards, weights) {
+  return weights ? cards.filter((c) => (weights[c.nr] ?? 1) > 0) : cards;
+}
+
 /** Gemiddeld verschil (na - voor) per categorie, beste eerst. */
 export function categoryStats(logs) {
   const by = {};

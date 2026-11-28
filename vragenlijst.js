@@ -145,6 +145,7 @@ export function volgende(a) {
 /** Verwijder antwoorden op vragen die door een gewijzigd antwoord niet meer zichtbaar zijn. */
 export function opschonen(a) {
   const b = { ...a };
+  if (Array.isArray(b.i_top)) b.i_top = b.i_top.filter((x) => (b.i_blij || []).includes(x));
   let changed = true;
   while (changed) {
     changed = false;

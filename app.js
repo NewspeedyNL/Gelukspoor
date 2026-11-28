@@ -1,7 +1,7 @@
 import { CATS, CARDS } from "./cards.js";
 import { bouwDeck, verwerkFeedback, evolutiePakket, leesKaarten, REDENEN, opbouwActief } from "./engine.js";
 import { vanCode } from "./vragenlijst.js";
-import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup } from "./logic.js";
+import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup, dagenVan, lopendStatus, isoDag, telbaar } from "./logic.js";
 
 // ---------- opslag (IndexedDB) ----------
 const DB = (() => {
@@ -71,6 +71,14 @@ const helpPanel = () => `<div class="panel" style="border-left:6px solid #C2185B
   <a class="btn" style="background:#C2185B;text-align:center;text-decoration:none" href="tel:113">Bel 113</a>
   <a class="btn" style="background:#C2185B;text-align:center;text-decoration:none" href="tel:08000113">Bel 0800-0113 (gratis, 24/7)</a></div>`;
 
+// ---------- lopende opdrachten (meerdere tegelijk, ook meerdaags) ----------
+const getLopend = () => kvGet("lopend", []);
+async function saveLopend(item) { const l = await getLopend(); const i = l.findIndex((x) => x.id === item.id); i < 0 ? l.push(item) : (l[i] = item); await kvSet("lopend", l); }
+async function delLopend(id) { await kvSet("lopend", (await getLopend()).filter((x) => x.id !== id)); }
+// voorkomt dubbel opslaan bij dubbel tikken
+let bezigMetOpslaan = false;
+async function eenmalig(fn) { if (bezigMetOpslaan) return; bezigMetOpslaan = true; try { await fn(); } finally { bezigMetOpslaan = false; } }
+
 async function importProfiel(code) {
   const p = vanCode(code);
   await kvSet("profiel", p);
@@ -107,14 +115,14 @@ const scoreButtons = (sel) => `<div class="scores">${Array.from({ length: 10 }, 
   .map((n) => `<button data-score="${n}" class="${sel === n ? "on" : ""}">${n}</button>`).join("")}</div>`;
 
 async function route() {
-  const active = await kvGet("active", null);
-  if (active && tab === "kaarten") return active.stap === "na" ? screenNa(active) : active.stap === "feedback" ? screenFeedback(active) : screenActief(active);
   ({ kaarten: screenHome, logboek: screenLogboek, inzicht: screenInzicht, meer: screenMeer })[tab]();
 }
 
 // ---------- home ----------
 async function screenHome() {
-  const [cards, logs, parked] = [await allCards(), await DB.all("logs"), await kvGet("parked", [])];
+  const [alle, logs, parkedRaw, deck, lopend] = [await allCards(), await DB.all("logs"), await kvGet("parked", []), await getDeck(), await getLopend()];
+  const cards = telbaar(alle, deck.weights);
+  const parked = parkedRaw.filter((nr) => (deck.weights[nr] ?? 1) > 0);
   const p = progress(cards, logs); const wk = catsThisWeek(logs);
   const doneSet = new Set(logs.map((l) => l.nr));
   const cats = [...CATS, ...(cards.some((c) => c.cat === "E") ? [catInfo("E")] : [])];
@@ -133,6 +141,16 @@ async function screenHome() {
     <div class="panel"><b>${p.gedaan}</b> van ${p.totaal} lichtpuntjes beleefd
       <div class="bar"><i style="width:${(100 * p.gedaan) / p.totaal}%"></i></div>
       <div class="hint" style="margin-top:8px">${wk >= 3 ? `Mooi gemixt: ${wk} categorieën deze week.` : `Deze week ${wk} van de 3 categorieën. Een mix werkt het best.`}</div></div>
+    ${lopend.length ? `<div class="panel"><b>Bezig</b>${lopend.map((it) => {
+      const c = alle.find((k) => k.nr === it.nr); const st = lopendStatus(it); const kl = STYLE[it.cat]?.kleur || "#888";
+      const label = it.voor == null ? "start nog niet ingevuld" : it.stap === "na" || it.stap === "feedback" ? "bijna klaar: resultaat invullen"
+        : st.meerdaags ? `dag ${Math.min(st.dag, st.totaal)} van ${st.totaal} · ${st.tussenstanden} tussenstand${st.tussenstanden === 1 ? "" : "en"}${st.afronden ? " · klaar om af te ronden" : !st.vandaagIngevuld ? " · vandaag nog invullen" : " · vandaag ✓"}`
+        : "vandaag bezig";
+      return `<div class="log" data-lopend="${it.id}" style="margin-top:10px"><div class="dot" style="background:${kl}22">${STYLE[it.cat]?.icoon || "✦"}</div>
+        <div><b>${esc(c?.titel || it.titel)}</b><div class="d">${esc(label)}</div>
+        ${st.meerdaags ? `<div class="bar" style="width:160px"><i style="width:${(100 * Math.min(st.dag, st.totaal)) / st.totaal}%;background:${kl}"></i></div>` : ""}</div>
+        <span class="delta">${st.afronden || (st.meerdaags && !st.vandaagIngevuld) ? "●" : "›"}</span></div>`;
+    }).join("")}</div>` : ""}
     <button class="btn gold" id="verras">✦ Verras me, trek uit alles</button>
     ${parkedCards.length ? `<div class="panel"><b>Geparkeerd, eerst regelen</b>${parkedCards.map((c) =>
       `<div class="log" data-parked="${c.nr}" style="margin-top:10px"><div class="dot" style="background:${STYLE[c.cat].kleur}22">${STYLE[c.cat].icoon}</div>
@@ -146,8 +164,9 @@ async function screenHome() {
   $("#verras").onclick = () => screenVragen("ALL");
   if ($("#heb-code")) $("#heb-code").onclick = () => { tab = "meer"; screenBeheer(); };
   if ($("#check")) $("#check").onclick = screenCheck;
+  document.querySelectorAll("[data-lopend]").forEach((b) => (b.onclick = () => openLopend(lopend.find((x) => x.id === b.dataset.lopend))));
   document.querySelectorAll("[data-parked]").forEach((b) => (b.onclick = async () => {
-    const c = cards.find((k) => k.nr === +b.dataset.parked); showCard(c, { cat: c.cat, fromParked: true, skip: [] });
+    const c = alle.find((k) => k.nr === +b.dataset.parked); if (c) showCard(c, { cat: c.cat, fromParked: true, skip: [] });
   }));
 }
 
@@ -180,8 +199,8 @@ async function screenVragen(cat) {
 async function draw(cat, skip = [], ctx = null) {
   const [cards, logs, parked] = [await allCards(), await DB.all("logs"), await kvGet("parked", [])];
   const loose = { tijd: 99999, energie: 3, zin: "*", plek: "x", wie: ["kids", "vriendin"], budget: 3 };
-  const deck = await getDeck();
-  const { card: c, relaxed } = pickForMoment(cards, { cat, ctx: ctx || loose, hour: new Date().getHours(), doneNrs: logs.map((l) => l.nr), parkedNrs: parked, skipNrs: skip, weights: deck.weights });
+  const deck = await getDeck(); const running = (await getLopend()).map((x) => x.nr);
+  const { card: c, relaxed } = pickForMoment(cards, { cat, ctx: ctx || loose, hour: new Date().getHours(), doneNrs: logs.map((l) => l.nr), parkedNrs: parked, skipNrs: [...skip, ...running], weights: deck.weights });
   if (!c) { alert("Geen kaart beschikbaar in deze categorie."); return route(); }
   showCard(c, { cat, skip, ctx, relaxed });
 }
@@ -208,11 +227,14 @@ function showCard(c, { cat, skip, ctx = null, relaxed = false, fromParked = fals
   flip.onclick = () => { flip.classList.add("open"); setTimeout(() => ($("#acts").style.visibility = "visible"), 450); };
   if (fromParked) flip.click();
   $("#home").onclick = route;
-  $("#start").onclick = async () => {
+  $("#start").onclick = () => eenmalig(async () => {
     await removeParked(c.nr);
-    await kvSet("active", { nr: c.nr, cat: c.cat, stap: "voor", voor: null, notitie: "", fotos: [], start: new Date().toISOString() });
-    route();
-  };
+    const bestaand = (await getLopend()).find((x) => x.nr === c.nr);
+    if (bestaand) return openLopend(bestaand);
+    const item = { id: "l" + Date.now(), nr: c.nr, cat: c.cat, titel: c.titel, stap: "voor", voor: null, na: null, dagen: dagenVan(c),
+      start: new Date().toISOString(), checkins: [], notitie: "", fotos: [] };
+    await saveLopend(item); screenStart(item);
+  });
   if (fromParked) $("#unpark").onclick = async () => { await removeParked(c.nr); route(); };
   else {
     $("#park").onclick = async () => { const p = await kvGet("parked", []); if (!p.includes(c.nr)) p.push(c.nr); await kvSet("parked", p); route(); };
@@ -222,51 +244,121 @@ function showCard(c, { cat, skip, ctx = null, relaxed = false, fromParked = fals
 const removeParked = async (nr) => kvSet("parked", (await kvGet("parked", [])).filter((n) => n !== nr));
 
 // ---------- bezig ----------
-async function screenActief(a) {
-  const c = (await allCards()).find((k) => k.nr === a.nr); const st = STYLE[c.cat];
-  if (a.voor == null) {
-    shell(`<div class="panel"><b>Hoe voel je je nu?</b><div class="hint">Eerlijk, 1 = slecht, 10 = top.</div>${scoreButtons(null)}</div>
-      <button class="btn ghost" id="stop">Stoppen zonder opslaan</button>`, { title: c.titel, sub: "voordat je begint", nav: false });
-    document.querySelectorAll("[data-score]").forEach((b) => (b.onclick = async () => { a.voor = clampScore(b.dataset.score); await kvSet("active", a); route(); }));
-  } else {
-    shell(`
-      <div class="panel" style="border-left:6px solid ${st.kleur}"><div class="hint">${st.icoon} ${esc(catInfo(c.cat).naam)}</div>
-        <b>${esc(c.titel)}</b><p style="margin:6px 0 0">${esc(c.opdracht)}</p></div>
-      <div class="panel"><b>Foto's</b><div class="hint">Leg het moment vast.</div>
-        <div class="thumbs">${a.fotos.map((f) => `<img src="${blobUrl(f)}" alt="">`).join("")}</div>
-        <label class="btn ghost" style="text-align:center">📷 Foto toevoegen<input id="foto" type="file" accept="image/*" capture="environment" hidden></label></div>
-      <div class="panel"><b>Notities</b><textarea id="not" placeholder="Wat doe je, wat voel je, wat valt op?">${esc(a.notitie)}</textarea></div>
-      <button class="btn" id="klaar" style="background:${st.kleur}">Klaar!</button>
-      <button class="btn ghost" id="stop">Stoppen zonder opslaan</button>`, { title: c.titel, sub: `bezig · vooraf een ${a.voor}`, nav: false });
-    const save = async () => { a.notitie = $("#not").value; await kvSet("active", a); };
-    $("#not").oninput = save;
-    $("#foto").onchange = async (e) => { for (const f of e.target.files) a.fotos.push(await resizePhoto(f)); await save(); route(); };
-    $("#klaar").onclick = async () => { await save(); a.stap = "na"; await kvSet("active", a); route(); };
-  }
-  $("#stop").onclick = async () => { if (confirm("Stoppen? Foto's en notities van deze kaart gaan verloren.")) { await DB.del("kv", "active"); route(); } };
+const kaartVan = async (it) => (await allCards()).find((k) => k.nr === it.nr) || { nr: it.nr, cat: it.cat, titel: it.titel || "Opdracht", opdracht: "(Deze kaart bestaat niet meer.)", duur: "-", budget: "-", nodig: "-" };
+const GEDAAN = [["ja", "✅ Gedaan"], ["deels", "🌗 Deels"], ["nee", "❌ Niet gelukt"]];
+
+async function openLopend(it) {
+  if (!it) return route();
+  if (it.voor == null) return screenStart(it);
+  if (it.stap === "na") return screenNa(it);
+  if (it.stap === "feedback") return screenFeedback(it);
+  return screenLopend(it);
 }
 
-async function screenNa(a) {
-  const c = (await allCards()).find((k) => k.nr === a.nr);
-  shell(`<div class="panel"><b>En nu? Hoe voel je je?</b><div class="hint">Vooraf was het een ${a.voor}.</div>${scoreButtons(null)}</div>
-    <div class="panel"><b>Wat viel je op?</b><textarea id="not">${esc(a.notitie)}</textarea></div>
-    <button class="btn ghost" id="terug">Terug naar de opdracht</button>`, { title: c.titel, sub: "na afloop", nav: false });
-  $("#not").oninput = async () => { a.notitie = $("#not").value; await kvSet("active", a); };
-  $("#terug").onclick = async () => { a.stap = "bezig"; await kvSet("active", a); route(); };
-  document.querySelectorAll("[data-score]").forEach((b) => (b.onclick = async () => {
-    a.na = clampScore(b.dataset.score); a.notitie = $("#not").value; a.stap = "feedback"; await kvSet("active", a); route();
-  }));
+// stap 1: startgevoel en looptijd, direct na het starten
+async function screenStart(it) {
+  const c = await kaartVan(it);
+  const opties = [...new Set([1, 3, 7, 14, it.dagen])].sort((x, y) => x - y);
+  const render = () => {
+    shell(`<div class="panel" style="border-left:6px solid ${STYLE[c.cat].kleur}"><b>${esc(c.titel)}</b><p style="margin:6px 0 0">${esc(c.opdracht)}</p></div>
+      <div class="panel"><b>Hoe lang ga je hiermee bezig?</b>
+        <div class="opts">${opties.map((d) => `<button data-d="${d}" class="${it.dagen === d ? "on" : ""}">${d === 1 ? "Vandaag" : d + " dagen"}</button>`).join("")}</div>
+        ${it.dagen > 1 ? `<div class="hint" style="margin-top:8px">Je vult elke dag een tussenstand in. Na ${it.dagen} dagen rond je af.</div>` : ""}</div>
+      <div class="panel"><b>Startgevoel: hoe voel je je nu?</b><div class="hint">1 = slecht, 10 = top.</div>${scoreButtons(null)}</div>
+      <button class="btn ghost" id="stop">Toch niet starten</button>`, { title: "Start", sub: "stap 1 van 3 · startgevoel", nav: false });
+    document.querySelectorAll("[data-d]").forEach((b) => (b.onclick = async () => { it.dagen = +b.dataset.d; await saveLopend(it); render(); }));
+    document.querySelectorAll("[data-score]").forEach((b) => (b.onclick = () => eenmalig(async () => {
+      it.voor = clampScore(b.dataset.score); it.stap = "bezig"; it.start = new Date().toISOString(); await saveLopend(it); screenLopend(it);
+    })));
+    $("#stop").onclick = async () => { await delLopend(it.id); route(); };
+  };
+  render();
 }
 
-async function screenFeedback(a) {
-  const cards = await allCards(); const c = cards.find((k) => k.nr === a.nr);
+// stap 2: bezig (dagen, tussenstanden, foto's, notities)
+async function screenLopend(it) {
+  const c = await kaartVan(it); const st = lopendStatus(it); const kl = STYLE[c.cat].kleur;
+  const dagen = Array.from({ length: st.totaal }, (_, i) => {
+    const d = new Date(it.start); d.setDate(d.getDate() + i);
+    const ci = (it.checkins || []).filter((x) => isoDag(x.datum) === isoDag(d)).pop();
+    const kleur = !ci ? (i + 1 < st.dag ? "#eee" : "#fff") : ci.gedaan === "ja" ? "#2E7D32" : ci.gedaan === "deels" ? "#D99A00" : "#C62828";
+    return `<span title="dag ${i + 1}" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;margin:3px;font:600 12px system-ui;
+      border:2px solid ${i + 1 === st.dag ? kl : "#ddd"};background:${kleur};color:${ci ? "#fff" : "var(--grey)"}">${i + 1}</span>`;
+  }).join("");
+  shell(`
+    <div class="panel" style="border-left:6px solid ${kl}"><div class="hint">${STYLE[c.cat].icoon} ${esc(catInfo(c.cat)?.naam || "")}</div>
+      <b>${esc(c.titel)}</b><p style="margin:6px 0 0">${esc(c.opdracht)}</p></div>
+    ${st.meerdaags ? `<div class="panel"><b>${st.afronden ? "Klaar om af te ronden" : `Dag ${st.dag} van ${st.totaal}`}</b><div style="margin-top:8px">${dagen}</div>
+      <div class="hint" style="margin-top:6px">Startgevoel ${it.voor} · ${st.gedaanDagen} van ${st.totaal} dagen gedaan</div>
+      <button class="btn" id="tussen" style="background:${kl}">${st.vandaagIngevuld ? "Tussenstand van vandaag aanpassen" : "Tussenstand van vandaag invullen"}</button>
+      ${(it.checkins || []).length ? `<div style="margin-top:6px">${[...it.checkins].reverse().map((x) => `<div class="d" style="margin-top:6px">${fmtDate(x.datum)} · ${GEDAAN.find((g) => g[0] === x.gedaan)?.[1] || ""}${x.score ? ` · gevoel ${x.score}` : ""}${x.notitie ? ` · ${esc(x.notitie)}` : ""}</div>`).join("")}</div>` : ""}</div>`
+    : `<div class="panel"><b>Stap 2 van 3 · gedaan</b><div class="hint">Startgevoel ${it.voor}. Doe de opdracht, leg vast wat je wilt en tik op Klaar.</div></div>`}
+    <div class="panel"><b>Foto's</b><div class="thumbs">${(it.fotos || []).map((f) => `<img src="${blobUrl(f)}" alt="">`).join("")}</div>
+      <label class="btn ghost" style="text-align:center">📷 Foto toevoegen<input id="foto" type="file" accept="image/*" capture="environment" hidden></label></div>
+    <div class="panel"><b>Notities</b><textarea id="not" placeholder="Wat doe je, wat voel je, wat valt op?">${esc(it.notitie)}</textarea></div>
+    <button class="btn ${st.afronden ? "gold" : "ghost"}" id="klaar" ${st.afronden ? "" : `style="border-color:${kl}"`}>${st.meerdaags ? "Afronden" : "Klaar!"}</button>
+    <button class="btn ghost" id="home">Later verder</button>
+    <button class="btn ghost" id="stop" style="color:#C62828">Stoppen zonder opslaan</button>`,
+  { title: c.titel, sub: st.meerdaags ? `stap 2 van 3 · dag ${Math.min(st.dag, st.totaal)}/${st.totaal}` : "stap 2 van 3 · bezig", nav: false });
+  let t; const save = async () => { it.notitie = $("#not").value; await saveLopend(it); };
+  $("#not").oninput = () => { clearTimeout(t); t = setTimeout(save, 400); };
+  $("#foto").onchange = async (e) => { await save(); for (const f of e.target.files) it.fotos.push(await resizePhoto(f)); await saveLopend(it); screenLopend(it); };
+  if ($("#tussen")) $("#tussen").onclick = async () => { await save(); screenTussenstand(it); };
+  $("#klaar").onclick = async () => {
+    await save();
+    if (st.meerdaags && !st.afronden && !confirm(`Je zit op dag ${st.dag} van ${st.totaal}. Nu al afronden?`)) return;
+    it.stap = "na"; await saveLopend(it); screenNa(it);
+  };
+  $("#home").onclick = async () => { await save(); tab = "kaarten"; route(); };
+  $("#stop").onclick = async () => { if (confirm("Stoppen? Tussenstanden, foto's en notities van deze opdracht gaan verloren.")) { await delLopend(it.id); route(); } };
+}
+
+// tussenstand van vandaag
+async function screenTussenstand(it) {
+  const c = await kaartVan(it); const st = lopendStatus(it); const vandaag = isoDag(new Date());
+  const ci = { datum: new Date().toISOString(), gedaan: null, score: null, notitie: "", ...((it.checkins || []).find((x) => isoDag(x.datum) === vandaag) || {}) };
+  const render = () => {
+    shell(`<div class="panel"><b>Gelukt vandaag?</b><div class="opts">${GEDAAN.map(([v, l]) => `<button data-g="${v}" class="${ci.gedaan === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+      <div class="panel"><b>Hoe voel je je nu?</b><div class="hint">Mag je overslaan.</div>${scoreButtons(ci.score)}</div>
+      <div class="panel"><b>Korte notitie</b><textarea id="tn" placeholder="Wat ging goed, wat niet?">${esc(ci.notitie)}</textarea></div>
+      <button class="btn gold" id="ok">Tussenstand opslaan</button><button class="btn ghost" id="terug">Terug</button>`,
+    { title: c.titel, sub: `tussenstand · dag ${Math.min(st.dag, st.totaal)} van ${st.totaal}`, nav: false });
+    document.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { ci.notitie = $("#tn").value; ci.gedaan = b.dataset.g; render(); }));
+    document.querySelectorAll("[data-score]").forEach((b) => (b.onclick = () => { ci.notitie = $("#tn").value; ci.score = clampScore(b.dataset.score); render(); }));
+    $("#ok").onclick = () => eenmalig(async () => {
+      if (!ci.gedaan) return alert("Kies of het gelukt is.");
+      ci.notitie = $("#tn").value.trim(); ci.datum = new Date().toISOString(); ci.dag = st.dag;
+      it.checkins = (it.checkins || []).filter((x) => isoDag(x.datum) !== vandaag).concat(ci);
+      await saveLopend(it); screenLopend(it);
+    });
+    $("#terug").onclick = () => screenLopend(it);
+  };
+  render();
+}
+
+// stap 3a: resultaat
+async function screenNa(it) {
+  const c = await kaartVan(it); const st = lopendStatus(it);
+  shell(`<div class="panel"><b>Resultaat: hoe voel je je nu?</b><div class="hint">Startgevoel was een ${it.voor}.${st.meerdaags ? ` ${st.gedaanDagen} van ${st.totaal} dagen gedaan.` : ""}</div>${scoreButtons(null)}</div>
+    <div class="panel"><b>Wat viel je op?</b><textarea id="not">${esc(it.notitie)}</textarea></div>
+    <button class="btn ghost" id="terug">Terug naar de opdracht</button>`, { title: c.titel, sub: "stap 3 van 3 · resultaat", nav: false });
+  $("#not").oninput = async () => { it.notitie = $("#not").value; await saveLopend(it); };
+  $("#terug").onclick = async () => { it.stap = "bezig"; await saveLopend(it); screenLopend(it); };
+  document.querySelectorAll("[data-score]").forEach((b) => (b.onclick = () => eenmalig(async () => {
+    it.na = clampScore(b.dataset.score); it.notitie = $("#not").value; it.stap = "feedback"; await saveLopend(it); screenFeedback(it);
+  })));
+}
+
+// stap 3b: oordeel en leren
+async function screenFeedback(it) {
+  const cards = await allCards(); const c = await kaartVan(it); const st = lopendStatus(it);
   const fb = { oordeel: null, redenen: new Set() };
   shell(`<div class="panel"><b>Was dit iets voor jou?</b>
       <div class="opts" id="oordeel">${[["top", "👍 Top"], ["oke", "👌 Oké"], ["niets", "👎 Niets voor mij"]].map(([v, l]) => `<button data-o="${v}">${l}</button>`).join("")}</div></div>
     <div class="panel"><b>Waarom?</b><div class="hint">Kies wat klopt. Hiermee passen de volgende kaarten zich aan.</div>
       <div class="opts">${REDENEN.map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div>
       <textarea id="waarom" placeholder="Of in je eigen woorden: dit is niets voor mij, want…" style="margin-top:10px"></textarea></div>
-    <button class="btn gold" id="opslaan">Opslaan</button>`, { title: c.titel, sub: `voor ${a.voor} → na ${a.na}`, nav: false });
+    <button class="btn gold" id="opslaan">Opslaan</button><button class="btn ghost" id="terug">Terug</button>`, { title: c.titel, sub: `voor ${it.voor} → na ${it.na}`, nav: false });
   document.querySelectorAll("[data-o]").forEach((b) => (b.onclick = () => {
     fb.oordeel = b.dataset.o; document.querySelectorAll("[data-o]").forEach((x) => x.classList.toggle("on", x === b));
     if (fb.oordeel === "niets" && !fb.redenen.size) document.querySelector('[data-r="niet_mijn_ding"]').click();
@@ -274,17 +366,21 @@ async function screenFeedback(a) {
   document.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
     const r = b.dataset.r; fb.redenen.has(r) ? fb.redenen.delete(r) : fb.redenen.add(r); b.classList.toggle("on", fb.redenen.has(r));
   }));
-  $("#opslaan").onclick = async () => {
+  $("#terug").onclick = async () => { it.stap = "na"; await saveLopend(it); screenNa(it); };
+  $("#opslaan").onclick = () => eenmalig(async () => {
+    $("#opslaan").disabled = true;
     const tekst = $("#waarom").value.trim();
-    const log = { nr: a.nr, cat: a.cat, titel: c.titel, voor: a.voor, na: a.na, notitie: [a.notitie, tekst].filter(Boolean).join("\n\n"),
-      oordeel: fb.oordeel, redenen: [...fb.redenen], fotos: a.fotos, datum: new Date().toISOString() };
+    const log = { nr: it.nr, cat: it.cat, titel: c.titel, voor: it.voor, na: it.na, notitie: [it.notitie, tekst].filter(Boolean).join("\n\n"),
+      oordeel: fb.oordeel, redenen: [...fb.redenen], fotos: it.fotos || [], datum: new Date().toISOString(),
+      start: it.start, dagen: st.totaal, checkins: it.checkins || [] };
     await DB.put("logs", log);
-    const { learned, wijzigingen } = verwerkFeedback(await getLearned(), c, { voor: a.voor, na: a.na, oordeel: fb.oordeel, redenen: [...fb.redenen], tekst }, cards);
-    await kvSet("learned", learned); await DB.del("kv", "active");
-    const d = a.na - a.voor;
+    const { learned, wijzigingen } = verwerkFeedback(await getLearned(), c, { voor: it.voor, na: it.na, oordeel: fb.oordeel, redenen: [...fb.redenen], tekst }, cards);
+    await kvSet("learned", learned); await delLopend(it.id);
+    const d = it.na - it.voor;
     const omhoog = wijzigingen.filter((w) => w.naar > w.van), omlaag = wijzigingen.filter((w) => w.naar < w.van);
     shell(`<div class="center"><div style="font-size:46px">${d > 0 ? "🌟" : d === 0 ? "🌤️" : "🌧️"}</div>
       <div class="big ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${d}</div>
+      ${st.meerdaags ? `<p class="hint">${st.gedaanDagen} van ${st.totaal} dagen gedaan</p>` : ""}
       <p>${d > 0 ? "Dit deed je goed. Onthoud dit gevoel." : d === 0 ? "Gedaan is gedaan. Ook dat telt." : "Niet elk lichtpuntje schijnt. Ook dat is informatie."}</p></div>
       ${wijzigingen.length || fb.redenen.size ? `<div class="panel"><b>Lichtpuntjes past zich aan</b>
         ${fb.redenen.has("niet_mijn_ding") ? `<p class="d">Deze kaart komt niet meer terug.</p>` : ""}
@@ -293,7 +389,7 @@ async function screenFeedback(a) {
         ${fb.redenen.size ? `<p class="d">Meegenomen: ${[...fb.redenen].map((r) => REDENEN.find((x) => x[0] === r)[1].toLowerCase()).join(", ")}.</p>` : ""}</div>` : ""}
       <button class="btn gold" id="ok">Opgeslagen in je logboek</button>`, { title: "Lichtpuntje beleefd", sub: c.titel, nav: false });
     $("#ok").onclick = () => { tab = "kaarten"; route(); };
-  };
+  });
 }
 
 // ---------- 1-minuut check (WHO-5) ----------
@@ -338,7 +434,10 @@ async function screenLogboek() {
 function screenLogDetail(l) {
   const st = STYLE[l.cat];
   shell(`<div class="panel" style="border-left:6px solid ${st.kleur}"><div class="hint">${st.icoon} ${esc(catInfo(l.cat).naam)} · ${fmtDate(l.datum)}</div>
-      <p><b>Voor ${l.voor} → na ${l.na}</b></p>${l.notitie ? `<p style="white-space:pre-wrap">${esc(l.notitie)}</p>` : ""}
+      <p><b>Voor ${l.voor} → na ${l.na}</b>${l.dagen > 1 ? ` · ${l.dagen} dagen` : ""}</p>
+      ${l.oordeel ? `<p class="d">Oordeel: ${{ top: "👍 top", oke: "👌 oké", niets: "👎 niets voor mij" }[l.oordeel]}${l.redenen?.length ? " · " + l.redenen.map((r) => REDENEN.find((x) => x[0] === r)?.[1].toLowerCase()).join(", ") : ""}</p>` : ""}
+      ${(l.checkins || []).length ? `<p style="margin-bottom:0"><b>Tussenstanden</b></p>${l.checkins.map((x) => `<div class="d" style="margin-top:4px">${fmtDate(x.datum)} · ${GEDAAN.find((g) => g[0] === x.gedaan)?.[1] || ""}${x.score ? ` · gevoel ${x.score}` : ""}${x.notitie ? ` · ${esc(x.notitie)}` : ""}</div>`).join("")}` : ""}
+      ${l.notitie ? `<p style="white-space:pre-wrap">${esc(l.notitie)}</p>` : ""}
       ${(l.fotos || []).map((f) => `<img class="photo-full" src="${blobUrl(f)}" alt="">`).join("")}</div>
     <button class="btn ghost" id="terug">Terug</button><button class="btn ghost" id="del" style="color:#C62828">Verwijder</button>`,
   { title: l.titel, sub: "uit je logboek" });
@@ -406,7 +505,8 @@ async function exportBackup() {
   const logs = await DB.all("logs");
   for (const l of logs) l.fotos = await Promise.all((l.fotos || []).map(toDataUrl));
   const data = { app: "lichtpuntjes", versie: 1, datum: new Date().toISOString(), logs, custom: await DB.all("custom"), parked: await kvGet("parked", []),
-    profiel: await getProfiel(), learned: await getLearned(), metingen: await getMetingen(), profielen: await kvGet("profielen", []) };
+    profiel: await getProfiel(), learned: await getLearned(), metingen: await getMetingen(), profielen: await kvGet("profielen", []),
+    lopend: await Promise.all((await getLopend()).map(async (it) => ({ ...it, fotos: await Promise.all((it.fotos || []).map(toDataUrl)) }))) };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   a.download = `lichtpuntjes-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
@@ -421,6 +521,7 @@ async function importBackup(file) {
     for (const c of data.custom) await DB.put("custom", c);
     await kvSet("parked", data.parked || []);
     for (const k of ["profiel", "learned", "metingen", "profielen"]) if (data[k] != null) await kvSet(k, data[k]);
+    if (Array.isArray(data.lopend)) await kvSet("lopend", await Promise.all(data.lopend.map(async (it) => ({ ...it, fotos: await Promise.all((it.fotos || []).map((u) => fetch(u).then((r) => r.blob()))) }))));
     alert("Back-up teruggezet."); route();
   } catch (e) { alert("Terugzetten mislukt: " + e.message); }
 }
@@ -474,6 +575,13 @@ async function screenBeheer() {
 }
 
 async function startup() {
+  const oud = await kvGet("active", null);
+  if (oud) {   // oude enkele 'active' omzetten naar de nieuwe lijst
+    await saveLopend({ id: "l" + Date.now(), titel: "", dagen: 1, checkins: [], na: null, ...oud, stap: oud.voor == null ? "voor" : oud.stap === "voor" ? "bezig" : oud.stap });
+    await DB.del("kv", "active");
+  }
+  const L = await getLearned();
+  if ((L.retired || []).length) await kvSet("parked", (await kvGet("parked", [])).filter((n) => !L.retired.includes(n)));
   let pending = null; try { pending = localStorage.getItem("lp-profiel-pending"); } catch {}
   if (pending) {
     try { localStorage.removeItem("lp-profiel-pending"); const p = await importProfiel(pending); return screenDeckGebouwd(p); }

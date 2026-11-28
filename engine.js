@@ -210,7 +210,7 @@ Kaarten op de reservebank: ${lowCards.join("; ") || "-"}
 OPDRACHT
 Maak ${aantal} nieuwe kaarten die beter bij mij passen dan de afgewezen en zwakke kaarten. Concreet, haalbaar, veilig, in het Nederlands, aanspreekvorm "je". Varieer duur en categorie. ${deck?.opbouw ? "Minstens de helft klein (max 30 min, energie 1)." : ""} Geen kaarten met alcohol als middelpunt. Houd rekening met "liever niet". Je mag zwakke kaarten laten uitzetten via "uitzetten".
 Categorieën: ${CATS.map((c) => `${c.id}=${c.naam}`).join(", ")}, E=eigen.
-Velden: cat, titel (max 5 woorden), opdracht (max 300 tekens), duur (tekst), budget ("gratis"/"tot €25"/"tot €75"/"€75+"), nodig, min (getal, minuten), plek (i=binnen, o=buiten, x=beide), energie (1-3), zin (r=rust, a=bewegen, s=mensen, m=maken, v=spanning), budgetNiv (0-3), moment (""/"o"=ochtend/"a"=middag-avond), tags (bijv. ["motor","natuur"]).
+Velden: cat, titel (max 5 woorden), opdracht (max 300 tekens), duur (tekst), budget ("gratis"/"tot €25"/"tot €75"/"€75+"), nodig, min (getal, minuten), plek (i=binnen, o=buiten, x=beide), energie (1-3), zin (r=rust, a=bewegen, s=mensen, m=maken, v=spanning), budgetNiv (0-3), moment (""/"o"=ochtend/"a"=middag-avond), dagen (alleen bij meerdaagse opdrachten, bijv. 7), tags (bijv. ["motor","natuur"]).
 
 ANTWOORDFORMAAT: precies één codeblok, zonder uitleg erbij:
 \`\`\`lichtpuntjes
@@ -242,7 +242,7 @@ export function leesKaarten(text, bestaandeNrs = []) {
       min: clamp(Math.round(Number(k.min) || 30), 1, 10000), plek: ["i", "o", "x"].includes(k.plek) ? k.plek : "x",
       energie: [1, 2, 3].includes(Number(k.energie)) ? Number(k.energie) : 2, zin: "rasmv".includes(k.zin) && k.zin ? k.zin : "r",
       budgetNiv: [0, 1, 2, 3].includes(Number(k.budgetNiv)) ? Number(k.budgetNiv) : BUDNIV[budget] ?? 1,
-      moment: ["", "o", "a"].includes(k.moment) ? k.moment : "", tags: Array.isArray(k.tags) ? k.tags.filter((t) => typeof t === "string").slice(0, 8) : [],
+      moment: ["", "o", "a"].includes(k.moment) ? k.moment : "", ...(Number(k.dagen) > 1 ? { dagen: Math.min(60, Math.round(Number(k.dagen))) } : {}), tags: Array.isArray(k.tags) ? k.tags.filter((t) => typeof t === "string").slice(0, 8) : [],
       bron: "claude", toegevoegd: new Date().toISOString(),
     });
   });

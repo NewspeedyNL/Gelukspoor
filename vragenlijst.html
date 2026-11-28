@@ -84,7 +84,8 @@ function vraag(q) {
     ${q.max ? `<div class="hint">Maximaal ${q.max}.</div>` : ""}
     ${st.hist.length ? `<button class="btn ghost" id="terug">‹ Vorige vraag</button>` : ""}`;
   document.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => antwoord(q, JSON.parse(b.dataset.v))));
-  const sel = new Set();
+  const sel = new Set(Array.isArray(cur) ? cur.filter((v) => opts.some(([o]) => o === v)) : []);
+  document.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("on", sel.has(JSON.parse(b.dataset.m))));
   document.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => {
     const val = JSON.parse(b.dataset.m);
     if (sel.has(val)) sel.delete(val); else { if (q.max && sel.size >= q.max) return; sel.add(val); }
