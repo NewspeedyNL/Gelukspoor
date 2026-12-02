@@ -1,4 +1,4 @@
-// Adaptieve vragenlijst voor Lichtpuntjes.
+// Adaptieve vragenlijst voor Gelukspoor.
 // Gebruikte erkende instrumenten (eigen Nederlandse weergave):
 //  - WHO-5 Welzijnsindex (WHO, CC BY-NC-SA 3.0 IGO)
 //  - PHQ-2 -> PHQ-9 en GAD-2 -> GAD-7 (Spitzer, Kroenke, Williams e.a.; publiek domein)
@@ -113,10 +113,10 @@ export const VRAGEN = [
   // --- doelen ---
   { id: "d_doelen", s: "doelen", t: "Wat wil je vooral bereiken? Kies er maximaal 3.", type: "multi", max: 3,
     o: [["plezier", "Weer plezier voelen"], ["verbinding", "Meer verbinding met mensen"], ["rust", "Rust in mijn hoofd"], ["avontuur", "Avontuur en spanning"], ["bereiken", "Iets bereiken of leren"],
-      ["gezond", "Fitter en gezonder"], ["vader", "Meer tijd en plezier met mijn kids"], ["relatie", "Mijn relatie verbeteren"], ["mezelf", "Mezelf terugvinden"]] },
+      ["gezond", "Fitter en gezonder"], ["vader", "Meer tijd en plezier met mijn kinderen"], ["relatie", "Mijn relatie verbeteren"], ["mezelf", "Mezelf terugvinden"]] },
   { id: "d_dag", s: "doelen", t: "Hoe ziet een goede dag er over 3 maanden uit?", type: "text", optional: true },
   // --- praktisch ---
-  { id: "p_budget", s: "praktisch", t: "Hoeveel kun je per maand aan lichtpuntjes uitgeven?", type: "choice", o: [[0, "Minder dan €25"], [1, "€25-75"], [2, "€75-150"], [3, "Meer dan €150"]] },
+  { id: "p_budget", s: "praktisch", t: "Hoeveel kun je per maand aan geluksmomenten uitgeven?", type: "choice", o: [[0, "Minder dan €25"], [1, "€25-75"], [2, "€75-150"], [3, "Meer dan €150"]] },
   { id: "p_tijd", s: "praktisch", t: "Hoeveel tijd per week wil je erin steken?", type: "choice", o: [[1, "Minder dan 2 uur"], [2, "2-5 uur"], [3, "5-10 uur"], [4, "Meer dan 10 uur"]] },
   { id: "p_vervoer", s: "praktisch", t: "Wat heb je tot je beschikking? (meerdere mogelijk)", type: "multi",
     o: [["auto", "Auto"], ["rijbewijs_a", "Motorrijbewijs (A)"], ["motor", "Eigen motor"], ["fiets", "Fiets"], ["ov", "OV"]] },
@@ -179,7 +179,7 @@ export function profiel(a, datum = new Date().toISOString()) {
   const opbouw = zwaar || w < 50 || Number(a.phq4 || 0) >= 2;
   const interesses = (a.i_top?.length ? a.i_top : []).concat((a.i_blij || []).filter((x) => !(a.i_top || []).includes(x)));
   const p = {
-    app: "lichtpuntjes", type: "profiel", versie: 1, datum,
+    app: "gelukspoor", type: "profiel", versie: 1, datum,
     scores: {
       who5: w, who5_niveau: niveau(w, [[28, "laag, mogelijk somberheid"], [50, "verlaagd"], [100, "goed"]]),
       phq2: phq2(a), phq9: p9, phq9_niveau: p9 == null ? "niet afgenomen (PHQ-2 onder 3)" : niveau(p9, [[4, "minimaal"], [9, "licht"], [14, "matig"], [19, "matig-ernstig"], [27, "ernstig"]]),
@@ -226,12 +226,12 @@ export function samenvatting(p) {
 // ---------- profielcode (tekst om te kopiëren/plakken) ----------
 const b64e = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const b64d = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
-export const PREFIX = "LP-PROFIEL-1:";
+export const PREFIX = "GS-PROFIEL-1:";
 export function naarCode(p) { return PREFIX + b64e(JSON.stringify(p)); }
 export function vanCode(text) {
-  const m = String(text).replace(/\s+/g, "").match(/LP-PROFIEL-1:([A-Za-z0-9+/=]+)/);
-  if (!m) throw new Error("Geen profielcode gevonden (die begint met LP-PROFIEL-1:)");
+  const m = String(text).replace(/\s+/g, "").match(/GS-PROFIEL-1:([A-Za-z0-9+/=]+)/);
+  if (!m) throw new Error("Geen profielcode gevonden (die begint met GS-PROFIEL-1:)");
   const p = JSON.parse(b64d(m[1]));
-  if (p.app !== "lichtpuntjes" || p.type !== "profiel") throw new Error("Dit is geen Lichtpuntjes-profiel");
+  if (p.app !== "gelukspoor" || p.type !== "profiel") throw new Error("Dit is geen Gelukspoor-profiel");
   return p;
 }

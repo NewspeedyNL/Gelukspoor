@@ -1,32 +1,41 @@
-# Lichtpuntjes ✦
+# Gelukspoor ✦
 
-Kleine stappen terug naar wat je blij maakt. 100 opdrachten in 10 categorieën, plus je eigen kaarten.
+Kleine stappen terug naar wat je blij maakt. Eerst een vragenlijst, daarna een persoonlijk deck van 100 opdrachtkaarten in 10 categorieën dat van je feedback leert.
 
-**Werking:** categorie kiezen → kaart trekken en omdraaien → starten met een cijfer vooraf → foto's en notities → klaar met een cijfer erna → logboek en inzicht (welke categorieën geven het grootste verschil).
+Ontwikkelversie: **https://newspeedynl.github.io/gelukspoor/** (later: https://gelukspoor.nl)
 
-- Werkt offline en is als app te installeren (PWA).
-- Alle gegevens, foto's inbegrepen, staan alleen op je eigen telefoon (IndexedDB). Maak via **Meer → Back-up** af en toe een back-up.
-- Kaarten zie je pas na het omdraaien. Geparkeerde kaarten ("eerst regelen") staan op het beginscherm.
+## Opbouw van de site
+| Pagina | Wat |
+|---|---|
+| `index.html` | Landingspagina: uitleg, starten, installeren, privacy |
+| `vragenlijst.html` | Adaptieve vragenlijst (±15 min). Het profiel wordt direct in de app-database gezet |
+| `app.html` | De PWA (kaarten, logboek, inzicht, beheer) |
+| `privacy.html` | Privacyverklaring |
 
-## Online zetten (GitHub Pages)
-1. Maak een repo aan, bijvoorbeeld `lichtpuntjes`, en upload alle bestanden uit deze map.
-2. Ga naar **Settings → Pages → Source: Deploy from a branch**, kies `main` en `/ (root)` en sla op.
-3. Na ongeveer een minuut staat de app op `https://<gebruikersnaam>.github.io/lichtpuntjes/`.
-4. Open die link op je telefoon in Chrome en kies **⋮ → Toevoegen aan startscherm / App installeren**.
+**Geen server, geen accounts.** Alles staat in IndexedDB op het apparaat (`store.js`, database `gelukspoor`). De vragenlijst en de app draaien op hetzelfde domein en delen dus dezelfde database. Op iOS hebben apps op het beginscherm eigen opslag, los van Safari. Daarom vraagt de landingspagina iOS-gebruikers om eerst te installeren. Als terugvaloptie is er de profielcode (`GS-PROFIEL-1:…`).
 
-## Ontwikkelen
-- `cards.js`: de kaartdata
-- `logic.js`: pure logica (kaart kiezen, statistiek)
-- `app.js`: de UI
-- `npm test`: unit tests (Node 22, geen dependencies). Ze draaien automatisch op GitHub Actions bij elke push.
-- Na een wijziging in de app: verhoog `CACHE` in `sw.js` (`lichtpuntjes-v2`, ...) zodat telefoons de update ophalen.
+## Code
+- `cards.js`: kaartdata, gegenereerd met `python3 gen_cards.py` uit `lp_data.py`
+- `vragenlijst.js`: vragen, scoring (WHO-5, PHQ-2→9, GAD-2→7, SWLS, De Jong Gierveld-6, TIPI, AUDIT-C) en profiel
+- `engine.js`: profiel → deckgewichten, leren van feedback
+- `logic.js`: kaart kiezen voor het moment, statistiek, meerdaagse opdrachten
+- `store.js`: IndexedDB
+- `app.js`: UI
+- `npm test`: unit tests (Node 22, geen dependencies). Ze draaien automatisch op GitHub Actions.
 
-## Profiel en zelflerend deck
-- `vragenlijst.html` en `vragenlijst.js`: adaptieve vragenlijst (±15 min). Daarin zitten WHO-5, PHQ-2→PHQ-9, GAD-2→GAD-7, SWLS, De Jong Gierveld-6, TIPI en AUDIT-C, plus vragen over situatie, interesses, doelen en stijl. Vervolgvragen verschijnen alleen als eerdere antwoorden daar aanleiding toe geven. De uitkomst is een profielcode (`LP-PROFIEL-1:…`).
-- `engine.js`:
-  - bouwt uit het profiel een deck (gewicht per kaart);
-  - leert van je feedback ("top", "niets voor mij want…", te lang/duur/sociaal…) en past vergelijkbare kaarten mee aan;
-  - maakt het **evolutie-pakket** voor Claude en leest Claudes nieuwe kaarten in.
-- Privacy: profiel, logboek, geleerde voorkeuren en kaarten van Claude staan alleen op je telefoon (IndexedDB). In de repo staat alleen de algemene code.
-- Evolueren: Meer → Beheer → "Maak evolutie-pakket" → plakken in Claude → antwoord terugplakken → "Nieuwe kaarten toevoegen".
-- Geen diagnose. Bij hoge scores adviseert de app de huisarts, en bij signalen van crisis toont hij 113.
+Na elke wijziging verhoog je `CACHE` in `sw.js` (`gelukspoor-v2`, …), zodat geïnstalleerde apps de update ophalen.
+
+## Hosten (GitHub Pages)
+1. Ga in de repo naar **Settings → Pages → Deploy from a branch**, kies `main` en `/ (root)`.
+2. De app staat dan op `https://newspeedynl.github.io/gelukspoor/`. Alle paden zijn relatief, dus dat werkt zonder aanpassingen.
+
+### Later: overstappen naar gelukspoor.nl
+1. Voeg een bestand `CNAME` toe met als inhoud `gelukspoor.nl` en zet bij Pages **Enforce HTTPS** aan.
+2. Let op: een app die al vanaf github.io is geïnstalleerd, houdt zijn eigen opslag. Maak daar eerst een back-up (Meer → Back-up) en zet die terug in de nieuwe app.
+3. DNS bij je registrar:
+   - `A` @ → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
+   - `AAAA` @ → `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`
+   - `CNAME` www → `newspeedynl.github.io`
+
+## Disclaimer
+Gelukspoor stelt geen diagnose. Bij hoge scores adviseert de app de huisarts, bij signalen van een crisis toont hij 113.

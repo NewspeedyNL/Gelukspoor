@@ -20,6 +20,6 @@ for i, (c, t) in enumerate(zip(CARDS, tags)):
     cards.append({"nr": i + 1, "cat": c[0], "titel": c[1], "opdracht": c[2], "duur": c[3], "budget": c[4], "nodig": c[5],
                   "min": int(t[0]), "plek": t[1], "energie": int(t[2]), "zin": t[3], "moment": t[4] if len(t) > 4 else "",
                   "budgetNiv": BUD[c[4]]})
-open("lp-app/cards.js", "w").write("// Gegenereerd door gen_cards.py\nexport const CATS = " + json.dumps(cats, ensure_ascii=False) +
+open("cards.js", "w").write("// Gegenereerd door gen_cards.py\nexport const CATS = " + json.dumps(cats, ensure_ascii=False) +
     ";\n\nexport const CARDS = " + json.dumps(cards, ensure_ascii=False, indent=0) + ";\n")
 print("ok", sum(1 for c in cards if c["plek"] == "o"), "buiten")

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { VRAGEN, volgende, opschonen, voortgang, profiel, naarCode, vanCode, phq9Total, gad7Total, who5, djgScore, isCrisis } from "../vragenlijst.js";
-import { deriveTags, gewicht, bouwDeck, verwerkFeedback, evolutiePakket, leesKaarten, gelijkenis, opbouwActief, ACTIEF_DREMPEL } from "../engine.js";
+import { deriveTags, gewicht, bouwDeck, verwerkFeedback, gelijkenis, deeltKern, opbouwActief, ACTIEF_DREMPEL } from "../engine.js";
 import { pickForMoment } from "../logic.js";
 import { CARDS } from "../cards.js";
 
@@ -110,7 +110,7 @@ test("profiel: geen kids -> kidskaarten uit; geen motorrijbewijs -> motor huren 
 test("profiel: interesse motor -> motorkaarten hoger dan zonder", () => {
   const met = bouwDeck(CARDS, basisProfiel({ i_blij: ["motor"], p_vervoer: ["rijbewijs_a"] }));
   const zonder = bouwDeck(CARDS, basisProfiel({ i_blij: ["lezen"], p_vervoer: ["rijbewijs_a"] }));
-  const nr = CARDS.find((c) => c.titel === "Droomrit plannen").nr;
+  const nr = CARDS.find((c) => c.titel === "Motor huren").nr;
   assert.ok(met.weights[nr] > zonder.weights[nr]);
 });
 
@@ -165,28 +165,12 @@ test("leren is begrensd en muteert invoer niet", () => {
 test("gewogen loting volgt deck-gewichten", () => {
   const weights = Object.fromEntries(CARDS.map((c) => [c.nr, c.cat === "M" ? 5 : 0.01]));
   let m = 0;
-  for (let i = 0; i < 300; i++) if (pickForMoment(CARDS, { ctx: { tijd: 99999, energie: 3, zin: "*", plek: "x", wie: ["kids", "vriendin"], budget: 3 }, weights }).card.cat === "M") m++;
+  for (let i = 0; i < 300; i++) if (pickForMoment(CARDS, { ctx: { tijd: 99999, energie: 3, zin: "*", plek: "x", wie: ["kids", "partner"], budget: 3 }, weights }).card.cat === "M") m++;
   assert.ok(m > 240, String(m));
   const nul = Object.fromEntries(CARDS.map((c) => [c.nr, c.cat === "A" ? 0 : 1]));
   for (let i = 0; i < 100; i++) assert.notEqual(pickForMoment(CARDS, { cat: "ALL", weights: nul, ctx: { tijd: 99999, energie: 3, zin: "*", plek: "x", wie: [], budget: 3 } }).card.cat, "A");
 });
 
-test("evolutiepakket bevat profiel, ervaringen en antwoordformaat", () => {
-  const p = basisProfiel({ i_blij: ["motor"] });
-  const card = CARDS[60];
-  const logs = [{ nr: card.nr, cat: card.cat, titel: card.titel, voor: 3, na: 7, oordeel: "top", redenen: ["deed_goed"], notitie: "Super" }];
-  const t = evolutiePakket({ profile: p, logs, learned: verwerkFeedback({}, card, { voor: 3, na: 7, oordeel: "top" }, CARDS).learned, cards: CARDS, deck: bouwDeck(CARDS, p) });
-  assert.match(t, /EVOLUTIE-PAKKET/); assert.match(t, /```lichtpuntjes/); assert.match(t, new RegExp(card.titel)); assert.match(t, /motor/);
-});
-
-test("Claude-antwoord inlezen: valideert, nummert vanaf 2000, leest uitzetten", () => {
-  const ant = 'Hier zijn je kaarten:\n```lichtpuntjes\n{"kaarten":[{"cat":"B","titel":"Rondje molen","opdracht":"Fiets naar de molen.","min":40,"plek":"o","energie":1,"zin":"a","budget":"gratis","tags":["fietsen"]},{"cat":"X","titel":"fout","opdracht":"x"},{"cat":"S","titel":"Zonder opdracht"}],"uitzetten":[67,"3"]}\n```\nVeel plezier!';
-  const r = leesKaarten(ant, [2000, 2001]);
-  assert.equal(r.kaarten.length, 1); assert.equal(r.kaarten[0].nr, 2002); assert.equal(r.kaarten[0].budgetNiv, 0);
-  assert.deepEqual(r.uitzetten, [67, 3]); assert.equal(r.fouten.length, 2);
-  assert.ok(deriveTags(r.kaarten[0]).has("int:fietsen"));
-  assert.equal(leesKaarten("geen json").kaarten.length, 0);
-});
 
 test("deck: actieve kaarten boven drempel, telling per categorie klopt", () => {
   const d = bouwDeck(CARDS, basisProfiel({}));
@@ -199,7 +183,28 @@ test("opschonen: top-3 interesses volgen gewijzigde interesses", () => {
   assert.deepEqual(opschonen({ ...b, i_blij: ["koken", "lezen", "foto", "film"] }).i_top, ["koken"]);
 });
 
-test("Claude-kaarten: meerdaags via dagen", () => {
-  const r = leesKaarten('{"kaarten":[{"cat":"A","titel":"Dagboek","opdracht":"Schrijf elke avond 3 zinnen.","min":5,"dagen":7}]}');
-  assert.equal(r.kaarten[0].dagen, 7);
+
+test("feedback: één 'niets voor mij' laat een andere categorie niet instorten", () => {
+  const a = CARDS.find((c) => /skydiv/i.test(c.titel)), b = CARDS.find((c) => /karten/i.test(c.titel));
+  assert.equal(deeltKern(a, b), false);
+  const { learned } = verwerkFeedback({}, a, { oordeel: "niets", redenen: ["niet_mijn_ding"], voor: 6, na: 3 }, CARDS);
+  assert.ok(gewicht(b, null, learned) / gewicht(b, null, {}) >= 0.7);
+  assert.ok(learned.retired.includes(a.nr));
+});
+
+test("feedback: vergelijkbare kaart in dezelfde categorie zakt wel", () => {
+  const a = CARDS.find((c) => /skydiv/i.test(c.titel));
+  const { learned, wijzigingen } = verwerkFeedback({}, a, { oordeel: "niets", redenen: ["niet_mijn_ding"] }, CARDS);
+  assert.ok(wijzigingen.length > 0);
+  for (const w of wijzigingen) {
+    const c = CARDS.find((x) => x.nr === w.nr);
+    assert.ok(deeltKern(a, c));
+    assert.ok(gewicht(c, null, learned) < gewicht(c, null, {}));
+  }
+});
+
+test("feedback: geen kaart zakt onder de helft door één oordeel", () => {
+  const a = CARDS[0];
+  const { learned } = verwerkFeedback({}, a, { oordeel: "niets", redenen: ["niet_mijn_ding"], voor: 8, na: 2 }, CARDS);
+  for (const c of CARDS) if (c.nr !== a.nr) assert.ok(gewicht(c, null, learned) / gewicht(c, null, {}) >= 0.45, c.titel);
 });

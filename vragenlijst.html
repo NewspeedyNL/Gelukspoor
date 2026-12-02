@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2A3560">
-<title>Lichtpuntjes – vragenlijst</title>
+<title>Gelukspoor – vragenlijst</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <style>
 :root{--ink:#2B2A33;--grey:#6B6875;--bg:#F6F4EF;--navy:#2A3560;--gold:#D99A00}
@@ -29,11 +31,12 @@ code{word-break:break-all;font-size:11px}
 </style>
 </head>
 <body>
-<header><h1>Lichtpuntjes</h1><p id="sub">vragenlijst</p><div class="bar"><i id="bar" style="width:0"></i></div></header>
+<header><h1>Gelukspoor</h1><p id="sub">vragenlijst</p><div class="bar"><i id="bar" style="width:0"></i></div></header>
 <main id="m"></main>
 <script type="module">
 import { VRAGEN, SECTIES, volgende, opschonen, voortgang, profiel, naarCode, isCrisis, optiesVan } from "./vragenlijst.js";
-const KEY = "lp-vragenlijst";
+import { kvSet } from "./store.js";
+const KEY = "gs-vragenlijst";
 let st; try { st = JSON.parse(localStorage.getItem(KEY)) || null; } catch { st = null; }
 st ??= { a: {}, hist: [], start: false };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
@@ -45,8 +48,8 @@ function bar() { const v = voortgang(st.a); $("#bar").style.width = (100 * v.kla
 function intro() {
   $("#sub").textContent = "vragenlijst · ongeveer 15 minuten";
   $("#m").innerHTML = `<div class="panel"><h2>Eerst jou leren kennen</h2>
-    <p>Deze vragenlijst bouwt je profiel: je situatie, hoe je je voelt, wat je nodig hebt en wat je wilt. Daarna maakt Lichtpuntjes jouw kaarten.</p>
-    <p class="hint">Hij bevat erkende vragenlijsten (o.a. WHO-5, PHQ-9, GAD-7, De Jong Gierveld, TIPI). Welke vragen je krijgt, hangt af van je antwoorden. Dit is geen diagnose. Alles blijft op je telefoon.</p>
+    <p>Deze vragenlijst bouwt je profiel: je situatie, hoe je je voelt, wat je nodig hebt en wat je wilt. Daarna maakt Gelukspoor jouw kaarten.</p>
+    <p class="hint">Hij bevat erkende vragenlijsten (o.a. WHO-5, PHQ-9, GAD-7, De Jong Gierveld, TIPI). Welke vragen je krijgt, hangt af van je antwoorden. Dit is geen diagnose. Je antwoorden blijven op dit apparaat: er gaat niets naar een server.</p>
     <p class="hint">Antwoord eerlijk en snel: je eerste ingeving is meestal de beste.</p></div>
     <button class="btn gold" id="go">${Object.keys(st.a).length ? "Verder waar je was" : "Start"}</button>
     ${Object.keys(st.a).length ? `<button class="btn ghost" id="reset">Opnieuw beginnen</button>` : ""}`;
@@ -109,12 +112,16 @@ function resultaat() {
     <div class="panel"><b>Situatie</b><p>${esc(s.situatie || "-")}</p><b>Gevoel</b><p>${esc(s.gevoel)}</p>
       <b>Behoefte</b><p>${esc(s.behoefte)}</p><b>Doel</b><p>${esc(s.doel)}</p><b>Stijl</b><p>${esc(s.stijl)}</p>
       ${!p.vlaggen.huisarts ? `<p class="hint">${esc(s.advies)}</p>` : ""}</div>
-    <button class="btn gold" id="direct">✦ Zet in Lichtpuntjes en bouw mijn kaarten</button>
-    <div class="panel"><b>Of kopieer je profielcode</b><div class="hint">Plak hem in Lichtpuntjes bij Meer → Beheer → Profiel invoeren.</div>
+    <button class="btn gold" id="direct">✦ Bouw mijn kaarten en open de app</button>
+    <div class="panel"><b>Of kopieer je profielcode</b><div class="hint">Handig als je de app op een ander apparaat of in een andere browser gebruikt: plak hem daar bij Meer → Beheer → Profiel invoeren.</div>
       <button class="btn" id="kopie">Kopieer profielcode</button><code>${esc(code.slice(0, 80))}…</code></div>
     <button class="btn ghost" id="aanpassen">Antwoorden aanpassen (vorige vraag)</button>
     <p class="hint">Instrumenten: WHO-5 (WHO, CC BY-NC-SA 3.0 IGO), PHQ-9 en GAD-7 (Spitzer, Kroenke, Williams e.a.), SWLS (Diener e.a.), De Jong Gierveld-schaal, TIPI (Gosling e.a.), AUDIT-C (WHO). Eigen Nederlandse weergave. Geen diagnose.</p>`;
-  $("#direct").onclick = () => { try { localStorage.setItem("lp-profiel-pending", code); } catch {} location.href = "index.html"; };
+  $("#direct").onclick = async () => {
+    try { await kvSet("profiel-nieuw", p); } catch (e) { return alert("Opslaan lukte niet: " + e.message + "\nGebruik de profielcode hieronder."); }
+    try { localStorage.removeItem(KEY); } catch {}
+    location.href = "app.html";
+  };
   $("#kopie").onclick = async () => { try { await navigator.clipboard.writeText(code); alert("Gekopieerd!"); } catch { prompt("Kopieer deze code:", code); } };
   $("#aanpassen").onclick = () => { const id = st.hist.pop(); delete st.a[id]; save(); render(); };
 }

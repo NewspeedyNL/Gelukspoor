@@ -1,4 +1,4 @@
-// Engine: profiel -> deck, leren van feedback, evolutie via Claude. Pure functies, getest met node --test.
+// Engine: profiel -> deck en leren van feedback. Pure functies, getest met node --test.
 import { CATS } from "./cards.js";
 
 export const CAT_IDS = [...CATS.map((c) => c.id), "E"];
@@ -123,6 +123,12 @@ export function gelijkenis(a, b) {
   const inter = [...A].filter((x) => B.has(x)).length;
   return inter / (A.size + B.size - inter || 1);
 }
+// Alleen kaarten met dezelfde kern (zelfde categorie of gedeelde interesse) lijken echt op elkaar.
+export function deeltKern(a, b) {
+  if (a.cat === b.cat) return true;
+  const B = deriveTags(b);
+  return [...deriveTags(a)].some((t) => t.startsWith("int:") && B.has(t));
+}
 
 /**
  * Verwerk feedback. fb = { voor, na, oordeel: "top"|"oke"|"niets", redenen: [], tekst }
@@ -135,7 +141,9 @@ export function verwerkFeedback(learned, card, fb, allCards) {
   const cardMul = (nr, f) => { L.card[nr] = clamp(Math.round((L.card[nr] ?? 1) * f * 1000) / 1000, 0.15, 3); };
   const delta = fb.na != null && fb.voor != null ? fb.na - fb.voor : 0;
   const u = clamp(delta / 4, -0.75, 0.75) + (fb.oordeel === "top" ? 0.4 : fb.oordeel === "niets" ? -0.6 : 0);
-  for (const t of tags) if (!/^(plek|avoid|vereist):/.test(t)) tagMul(t, Math.exp(0.15 * u));
+  // Eén oordeel wordt over alle tags verdeeld, zodat het effect niet per gedeelde tag opstapelt.
+  const leerTags = [...tags].filter((t) => !/^(plek|avoid|vereist):/.test(t));
+  for (const t of leerTags) tagMul(t, Math.exp((0.3 * u) / Math.max(leerTags.length, 1)));
   cardMul(card.nr, Math.exp(0.5 * u));
   const has = (t) => tags.has(t);
   if (red.has("te_lang")) { if (has("size:groot")) tagMul("size:groot", 0.75); if (has("size:mid")) tagMul("size:mid", 0.9); }
@@ -149,16 +157,16 @@ export function verwerkFeedback(learned, card, fb, allCards) {
   let simFactor = null;
   if (red.has("niet_mijn_ding")) {
     if (!L.retired.includes(card.nr)) L.retired.push(card.nr);
-    tagMul(`cat:${card.cat}`, 0.9);
-    for (const t of tags) if (t.startsWith("int:")) tagMul(t, 0.8);
-    simFactor = 0.6;
+    tagMul(`cat:${card.cat}`, 0.95);
+    for (const t of tags) if (t.startsWith("int:")) tagMul(t, 0.85);
+    simFactor = 0.75;
   } else if (red.has("deed_goed") || fb.oordeel === "top") simFactor = 1.25;
   else if (fb.oordeel === "niets") simFactor = 0.8;
   if (simFactor) {
     for (const c of allCards) {
       if (c.nr === card.nr || L.retired.includes(c.nr)) continue;
       const g = gelijkenis(card, c);
-      if (g >= SIM_DREMPEL) {
+      if (g >= SIM_DREMPEL && deeltKern(card, c)) {
         const van = L.card[c.nr] ?? 1; cardMul(c.nr, simFactor);
         wijzigingen.push({ nr: c.nr, titel: c.titel, van, naar: L.card[c.nr], gelijkenis: Math.round(g * 100) / 100 });
       }
@@ -167,85 +175,4 @@ export function verwerkFeedback(learned, card, fb, allCards) {
   L.historie.push({ datum: new Date().toISOString(), nr: card.nr, oordeel: fb.oordeel || null, redenen: [...red], tekst: fb.tekst || "", delta, aangepast: wijzigingen.length });
   if (L.historie.length > 300) L.historie = L.historie.slice(-300);
   return { learned: L, wijzigingen };
-}
-
-// ---------- evolutie via Claude ----------
-export function evolutiePakket({ profile, logs = [], learned = {}, cards = [], deck, metingen = [], aantal = 20 }) {
-  const byNr = Object.fromEntries(cards.map((c) => [c.nr, c]));
-  const perCat = {};
-  for (const l of logs) if (l.voor != null && l.na != null) (perCat[l.cat] ??= []).push(l.na - l.voor);
-  const catLines = Object.entries(perCat).map(([c, d]) => `- ${c}: ${d.length}x, gemiddeld ${(d.reduce((a, b) => a + b, 0) / d.length).toFixed(1)}`).join("\n") || "- nog geen";
-  const sorted = [...logs].filter((l) => l.na != null).sort((a, b) => (b.na - b.voor) - (a.na - a.voor));
-  const fmt = (l) => `- #${l.nr} ${l.titel} (${l.cat}): ${l.voor}→${l.na}${l.oordeel ? ", " + l.oordeel : ""}${l.redenen?.length ? ", redenen: " + l.redenen.join("/") : ""}${l.notitie ? ` — "${String(l.notitie).slice(0, 160)}"` : ""}`;
-  const tagPref = Object.entries(learned.tag || {}).sort((a, b) => b[1] - a[1]);
-  const s = profile?.samenvatting || {};
-  const lowCards = (deck?.items || []).filter((x) => x.w > 0 && x.w < ACTIEF_DREMPEL).slice(0, 15).map((x) => `#${x.card.nr} ${x.card.titel}`);
-  return `### LICHTPUNTJES EVOLUTIE-PAKKET ###
-Je helpt mij (Nederlandstalige man) met mijn persoonlijke geluksapp "Lichtpuntjes". Ontwerp nieuwe opdrachtkaarten op basis van mijn profiel en ervaringen hieronder. Gebruik bewezen principes (gedragsactivatie: plezier + iets onder de knie krijgen; verbinding; nieuwe ervaringen; savoring; dankbaarheid; vriendelijkheid; bewegen; natuur).
-
-PROFIEL (${profile?.datum?.slice(0, 10) || "onbekend"})
-- Situatie: ${s.situatie || "-"}
-- Gevoel: ${s.gevoel || "-"}
-- Behoefte: ${s.behoefte || "-"}
-- Doelen: ${s.doel || "-"}
-- Stijl: ${s.stijl || "-"}
-- Interesses: ${(profile?.voorkeuren?.interesses || []).join(", ") || "-"}
-- Liever niet: ${(profile?.voorkeuren?.nooit || []).join(", ") || "-"}
-- Budget per maand niveau ${profile?.voorkeuren?.budget ?? "?"} (0=<€25 … 3=>€150), tijd per week niveau ${profile?.voorkeuren?.tijd ?? "?"} (1=<2u … 4=>10u)
-- Opbouwmodus (klein en haalbaar): ${deck?.opbouw ? "AAN" : "uit"}
-- Open: laatst echt goed: "${profile?.open?.laatst_goed || "-"}" / goede dag over 3 maanden: "${profile?.open?.goede_dag || "-"}"
-- WHO-5 verloop: ${metingen.map((m) => `${m.datum.slice(0, 10)}=${m.who5}`).join(", ") || "alleen profielmeting"}
-
-ERVARINGEN (verschil na − voor per categorie)
-${catLines}
-Beste kaarten:
-${sorted.slice(0, 8).map(fmt).join("\n") || "- nog geen"}
-Minst goede kaarten:
-${sorted.slice(-8).reverse().map(fmt).join("\n") || "- nog geen"}
-Afgewezen ("niets voor mij"): ${(learned.retired || []).map((n) => `#${n} ${byNr[n]?.titel || ""}`).join("; ") || "geen"}
-Geleerde voorkeuren (hoog = meer): ${tagPref.slice(0, 8).map(([t, v]) => `${t} ${v}`).join(", ") || "-"}
-Geleerde afkeren (laag = minder): ${tagPref.slice(-8).map(([t, v]) => `${t} ${v}`).join(", ") || "-"}
-Kaarten op de reservebank: ${lowCards.join("; ") || "-"}
-
-OPDRACHT
-Maak ${aantal} nieuwe kaarten die beter bij mij passen dan de afgewezen en zwakke kaarten. Concreet, haalbaar, veilig, in het Nederlands, aanspreekvorm "je". Varieer duur en categorie. ${deck?.opbouw ? "Minstens de helft klein (max 30 min, energie 1)." : ""} Geen kaarten met alcohol als middelpunt. Houd rekening met "liever niet". Je mag zwakke kaarten laten uitzetten via "uitzetten".
-Categorieën: ${CATS.map((c) => `${c.id}=${c.naam}`).join(", ")}, E=eigen.
-Velden: cat, titel (max 5 woorden), opdracht (max 300 tekens), duur (tekst), budget ("gratis"/"tot €25"/"tot €75"/"€75+"), nodig, min (getal, minuten), plek (i=binnen, o=buiten, x=beide), energie (1-3), zin (r=rust, a=bewegen, s=mensen, m=maken, v=spanning), budgetNiv (0-3), moment (""/"o"=ochtend/"a"=middag-avond), dagen (alleen bij meerdaagse opdrachten, bijv. 7), tags (bijv. ["motor","natuur"]).
-
-ANTWOORDFORMAAT: precies één codeblok, zonder uitleg erbij:
-\`\`\`lichtpuntjes
-{"kaarten":[{"cat":"B","titel":"…","opdracht":"…","duur":"30 min","budget":"gratis","nodig":"…","min":30,"plek":"o","energie":1,"zin":"a","budgetNiv":0,"moment":"","tags":["natuur"]}],"uitzetten":[]}
-\`\`\`
-### EINDE PAKKET ###`;
-}
-
-const BUDNIV = { gratis: 0, "tot €25": 1, "tot €75": 2, "€75+": 3 };
-/** Lees het antwoord van Claude in. Geeft { kaarten, uitzetten, fouten }. */
-export function leesKaarten(text, bestaandeNrs = []) {
-  const fouten = [];
-  let raw = String(text);
-  const block = raw.match(/```(?:lichtpuntjes|json)?\s*([\s\S]*?)```/);
-  if (block) raw = block[1];
-  const s = raw.indexOf("{"), e = raw.lastIndexOf("}");
-  if (s < 0 || e < 0) return { kaarten: [], uitzetten: [], fouten: ["Geen kaarten gevonden in de tekst."] };
-  let data;
-  try { data = JSON.parse(raw.slice(s, e + 1)); } catch (err) { return { kaarten: [], uitzetten: [], fouten: ["Kon de tekst niet lezen: " + err.message] }; }
-  const lijst = Array.isArray(data) ? data : data.kaarten || [];
-  let nr = Math.max(1999, ...bestaandeNrs.filter((n) => n >= 2000));
-  const kaarten = [];
-  lijst.forEach((k, i) => {
-    const str = (v, d = "-", max = 600) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : d);
-    if (!k || !CAT_IDS.includes(k.cat) || !str(k.titel, "") || !str(k.opdracht, "")) { fouten.push(`Kaart ${i + 1} overgeslagen (cat/titel/opdracht ontbreekt)`); return; }
-    const budget = str(k.budget, "gratis", 20);
-    kaarten.push({
-      nr: ++nr, cat: k.cat, titel: str(k.titel, "", 60), opdracht: str(k.opdracht, ""), duur: str(k.duur, "-", 40), budget, nodig: str(k.nodig, "-", 120),
-      min: clamp(Math.round(Number(k.min) || 30), 1, 10000), plek: ["i", "o", "x"].includes(k.plek) ? k.plek : "x",
-      energie: [1, 2, 3].includes(Number(k.energie)) ? Number(k.energie) : 2, zin: "rasmv".includes(k.zin) && k.zin ? k.zin : "r",
-      budgetNiv: [0, 1, 2, 3].includes(Number(k.budgetNiv)) ? Number(k.budgetNiv) : BUDNIV[budget] ?? 1,
-      moment: ["", "o", "a"].includes(k.moment) ? k.moment : "", ...(Number(k.dagen) > 1 ? { dagen: Math.min(60, Math.round(Number(k.dagen))) } : {}), tags: Array.isArray(k.tags) ? k.tags.filter((t) => typeof t === "string").slice(0, 8) : [],
-      bron: "claude", toegevoegd: new Date().toISOString(),
-    });
-  });
-  const uitzetten = (Array.isArray(data.uitzetten) ? data.uitzetten : []).map(Number).filter(Number.isFinite);
-  return { kaarten, uitzetten, fouten };
 }

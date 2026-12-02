@@ -66,7 +66,7 @@ test("clampScore", () => {
 
 test("progress en validBackup", () => {
   assert.deepEqual(progress(CARDS, [{ nr: 1 }, { nr: 1 }, { nr: 2 }]), { gedaan: 2, totaal: 100 });
-  assert.ok(validBackup({ app: "lichtpuntjes", logs: [], custom: [] }));
+  assert.ok(validBackup({ app: "gelukspoor", logs: [], custom: [] }));
   assert.ok(!validBackup({ logs: [] }));
 });
 
@@ -91,25 +91,25 @@ test("voorbeeld: 8 uur 's ochtends, mooi weer, weinig energie, 1 uur, gratis -> 
 });
 
 test("mooi weer: buitenkaarten krijgen voorrang", () => {
-  const c = ctx({ tijd: 99999, energie: 3, plek: "o", budget: 3, wie: ["kids", "vriendin"] });
+  const c = ctx({ tijd: 99999, energie: 3, plek: "o", budget: 3, wie: ["kids", "partner"] });
   let buiten = 0;
   for (let i = 0; i < 300; i++) if (pickForMoment(CARDS, { ctx: c, hour: 12 }).card.plek !== "i") buiten++;
   assert.ok(buiten === 300, `buiten ${buiten}`);
 });
 
 test("binnen: nooit een buitenkaart", () => {
-  const c = ctx({ tijd: 99999, energie: 3, plek: "i", budget: 3, wie: ["kids", "vriendin"] });
+  const c = ctx({ tijd: 99999, energie: 3, plek: "i", budget: 3, wie: ["kids", "partner"] });
   for (let i = 0; i < 300; i++) assert.notEqual(pickForMoment(CARDS, { ctx: c, hour: 20 }).card.plek, "o");
 });
 
 test("zin wordt gevolgd als er een passende kaart is", () => {
-  const c = ctx({ tijd: 99999, energie: 3, budget: 3, zin: "v", wie: ["kids", "vriendin"] });
+  const c = ctx({ tijd: 99999, energie: 3, budget: 3, zin: "v", wie: ["kids", "partner"] });
   for (let i = 0; i < 100; i++) assert.equal(pickForMoment(CARDS, { ctx: c, hour: 12 }).card.zin, "v");
 });
 
-test("kids- en vriendinkaarten alleen als die erbij zijn", () => {
+test("kids- en partnerkaarten alleen als die erbij zijn", () => {
   assert.ok(!pastNu(CARDS.find((c) => c.cat === "K"), ctx({ tijd: 99999, energie: 3, budget: 3 }), 12));
-  assert.equal(pickForMoment(CARDS, { cat: "V", ctx: ctx({ tijd: 99999, energie: 3, budget: 3, wie: ["vriendin"] }), hour: 12 }).relaxed, false);
+  assert.equal(pickForMoment(CARDS, { cat: "V", ctx: ctx({ tijd: 99999, energie: 3, budget: 3, wie: ["partner"] }), hour: 12 }).relaxed, false);
 });
 
 test("ochtendkaart (zonsopkomst) alleen 's ochtends", () => {

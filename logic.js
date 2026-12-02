@@ -36,7 +36,7 @@ export const VRAGEN = [
   { id: "energie", vraag: "Hoeveel energie heb je?", opties: [[1, "Weinig"], [2, "Gewoon"], [3, "Veel"]] },
   { id: "zin", vraag: "Waar heb je zin in?", opties: [["r", "Rust"], ["a", "Bewegen"], ["s", "Mensen"], ["m", "Iets maken"], ["v", "Spanning"], ["*", "Maakt niet uit"]] },
   { id: "plek", vraag: "Binnen of buiten?", opties: [["i", "Binnen"], ["o", "Buiten, mooi weer"], ["x", "Maakt niet uit"]] },
-  { id: "wie", vraag: "Wie is er bij je?", multi: true, opties: [["kids", "Kids"], ["vriendin", "Vriendin"]] },
+  { id: "wie", vraag: "Wie is er bij je?", multi: true, opties: [["kids", "Kinderen"], ["partner", "Partner"]] },
   { id: "budget", vraag: "Budget nu?", opties: [[0, "Gratis"], [1, "Tot €25"], [2, "Tot €75"], [3, "Mag meer"]] },
 ];
 export const DEFAULT_CTX = { tijd: 60, energie: 2, zin: "*", plek: "x", wie: [], budget: 1 };
@@ -52,7 +52,7 @@ export function pastNu(card, ctx, hour) {
   if ((card.budgetNiv ?? 0) > ctx.budget) return false;
   if (ctx.plek === "i" && card.plek === "o") return false;
   if (card.cat === "K" && !ctx.wie.includes("kids")) return false;
-  if (card.cat === "V" && !ctx.wie.includes("vriendin")) return false;
+  if (card.cat === "V" && !ctx.wie.includes("partner")) return false;
   if (card.moment === "o" && momentVan(hour) !== "o") return false;
   if (card.moment === "a" && momentVan(hour) !== "a") return false;
   return true;
@@ -153,5 +153,5 @@ export function progress(cards, logs) {
 
 /** Valideer een backupbestand voor import. */
 export function validBackup(obj) {
-  return !!obj && obj.app === "lichtpuntjes" && Array.isArray(obj.logs) && Array.isArray(obj.custom);
+  return !!obj && obj.app === "gelukspoor" && Array.isArray(obj.logs) && Array.isArray(obj.custom);
 }
