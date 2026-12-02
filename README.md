@@ -1,6 +1,6 @@
 # Gelukspoor ✦
 
-Kleine stappen terug naar wat je blij maakt. Eerst een vragenlijst, daarna een persoonlijk deck van 100 opdrachtkaarten in 10 categorieën dat van je feedback leert.
+Kleine stappen terug naar wat je blij maakt. Eerst een vragenlijst, daarna een persoonlijk deck van bijna 300 opdrachtkaarten in 15 categorieën (bijna allemaal dezelfde dag af te ronden) dat van je feedback leert.
 
 Ontwikkelversie: **https://newspeedynl.github.io/gelukspoor/** (later: https://gelukspoor.nl)
 

@@ -1,5 +1,6 @@
 // Engine: profiel -> deck en leren van feedback. Pure functies, getest met node --test.
 import { CATS } from "./cards.js";
+import { dagenVan } from "./logic.js";
 
 export const CAT_IDS = [...CATS.map((c) => c.id), "E"];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -39,8 +40,8 @@ export function deriveTags(card) {
 
 // ---------- profiel -> gewicht ----------
 const DOEL_TAGS = {
-  plezier: ["zin:v", "zin:a", "cat:G"], verbinding: ["sociaal"], rust: ["cat:A", "zin:r"], avontuur: ["cat:S", "cat:G"], bereiken: ["cat:M", "need:competentie"],
-  gezond: ["cat:B", "zin:a"], vader: ["cat:K"], relatie: ["cat:V"], mezelf: ["cat:A", "cat:T"],
+  plezier: ["zin:v", "zin:a", "cat:G", "cat:C", "cat:L"], verbinding: ["sociaal", "cat:H"], rust: ["cat:A", "cat:Z", "zin:r"], avontuur: ["cat:S", "cat:G"], bereiken: ["cat:M", "need:competentie"],
+  gezond: ["cat:B", "cat:Z", "zin:a"], vader: ["cat:K"], relatie: ["cat:V"], mezelf: ["cat:A", "cat:T", "cat:Z"],
 };
 
 /** Opbouwmodus: aan volgens profiel, uit zodra de laatste WHO-5 check >= 52 is. */
@@ -50,6 +51,8 @@ export function opbouwActief(profile, metingen = []) {
   if (last && last.datum > profile.datum) return last.who5 < 52;
   return !!profile.vlaggen?.opbouw;
 }
+
+export const MEERDAAGS = { 0: 0, 1: 0.5, 2: 1, standaard: 0.3 };
 
 export function gewicht(card, profile, learned = {}, opbouw = false) {
   const tags = deriveTags(card);
@@ -94,6 +97,8 @@ export function gewicht(card, profile, learned = {}, opbouw = false) {
     mul(v.budget === 0 && tags.has("bud:3"), 0.2); mul(v.budget === 0 && tags.has("bud:2"), 0.6); mul(v.budget === 1 && tags.has("bud:3"), 0.5);
     mul(v.tijd === 1 && tags.has("size:groot"), 0.5);
   }
+  // Meerdaagse kaarten alleen als je dat wilt: standaard sterk naar achteren (onder de actief-drempel).
+  if (dagenVan(card) > 1) w *= MEERDAAGS[profile?.voorkeuren?.meerdaags] ?? MEERDAAGS.standaard;
   if (opbouw) { mul(tags.has("en:3"), 0.4); mul(tags.has("size:groot"), 0.5); mul(tags.has("size:klein"), 1.4); }
   for (const tg of tags) if (learned.tag?.[tg]) w *= learned.tag[tg];
   if (learned.card?.[card.nr]) w *= learned.card[card.nr];

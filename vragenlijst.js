@@ -118,6 +118,8 @@ export const VRAGEN = [
   // --- praktisch ---
   { id: "p_budget", s: "praktisch", t: "Hoeveel kun je per maand aan geluksmomenten uitgeven?", type: "choice", o: [[0, "Minder dan €25"], [1, "€25-75"], [2, "€75-150"], [3, "Meer dan €150"]] },
   { id: "p_tijd", s: "praktisch", t: "Hoeveel tijd per week wil je erin steken?", type: "choice", o: [[1, "Minder dan 2 uur"], [2, "2-5 uur"], [3, "5-10 uur"], [4, "Meer dan 10 uur"]] },
+  { id: "p_meerdaags", s: "praktisch", t: "Wil je ook opdrachten die meerdere dagen lopen, zoals een week lang iets bijhouden?", type: "choice",
+    o: [[0, "Liever niet, ik rond het graag dezelfde dag af"], [1, "Af en toe"], [2, "Ja, graag"]] },
   { id: "p_vervoer", s: "praktisch", t: "Wat heb je tot je beschikking? (meerdere mogelijk)", type: "multi",
     o: [["auto", "Auto"], ["rijbewijs_a", "Motorrijbewijs (A)"], ["motor", "Eigen motor"], ["fiets", "Fiets"], ["ov", "OV"]] },
   { id: "p_hulp", s: "praktisch", t: "Heb je op dit moment hulp, bijvoorbeeld van je huisarts, POH-GGZ of een psycholoog?", type: "choice",
@@ -197,6 +199,7 @@ export function profiel(a, datum = new Date().toISOString()) {
       interesses, nooit: (a.i_nooit || []).filter((x) => x !== "niets"), contact_spannend: Number(a.v_contact_spannend || 1), missen: a.v_wie_missen || [],
       laden: Number(a.st_laden || 3), spontaan: Number(a.st_plannen || 3), energiemoment: a.st_energie, uitdaging: Number(a.st_uitdaging || 3),
       budget: Number(a.p_budget ?? 1), tijd: Number(a.p_tijd ?? 2), vervoer: a.p_vervoer || [],
+      meerdaags: a.p_meerdaags == null ? undefined : Number(a.p_meerdaags),
     },
     doelen: a.d_doelen || [],
     open: { laatst_goed: a.i_laatst_goed || "", goede_dag: a.d_dag || "" },

@@ -6,6 +6,9 @@ export const STYLE = {
   N: { kleur: "#7B4FA0", icoon: "✨" }, B: { kleur: "#4F8A2E", icoon: "☀️" },
   S: { kleur: "#D84315", icoon: "⚡" }, M: { kleur: "#455A64", icoon: "⚙️" },
   G: { kleur: "#1E88E5", icoon: "⭐" }, T: { kleur: "#8D6E63", icoon: "🕰️" },
+  Z: { kleur: "#00838F", icoon: "🛁" }, C: { kleur: "#6A1B9A", icoon: "🎭" },
+  H: { kleur: "#EF6C00", icoon: "🎁" }, L: { kleur: "#AD1457", icoon: "🍲" },
+  D: { kleur: "#558B2F", icoon: "🪴" },
   E: { kleur: "#B08D2E", icoon: "💛" },
 };
 

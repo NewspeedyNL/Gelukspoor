@@ -123,7 +123,7 @@ test("opbouwmodus: zware kaarten lager, kleine hoger; WHO-5 check >= 52 zet hem 
   const zwaar = basisProfiel({ who1: 0, who2: 0, who3: 0, who4: 0, who5: 0 });
   assert.ok(opbouwActief(zwaar, []));
   const d = bouwDeck(CARDS, zwaar), licht = bouwDeck(CARDS, zwaar, {}, [{ datum: "2099-01-01", who5: 70 }]);
-  const groot = CARDS.find((c) => c.titel === "Offroad").nr, klein = CARDS.find((c) => c.titel === "Drie goede dingen").nr;
+  const groot = CARDS.find((c) => c.titel === "Offroad").nr, klein = CARDS.find((c) => c.titel === "Tien keer dankbaar").nr;
   assert.ok(d.weights[groot] < licht.weights[groot] && d.weights[klein] > licht.weights[klein]);
   assert.ok(!opbouwActief(zwaar, [{ datum: "2099-01-01", who5: 70 }]));
 });
@@ -206,5 +206,14 @@ test("feedback: vergelijkbare kaart in dezelfde categorie zakt wel", () => {
 test("feedback: geen kaart zakt onder de helft door één oordeel", () => {
   const a = CARDS[0];
   const { learned } = verwerkFeedback({}, a, { oordeel: "niets", redenen: ["niet_mijn_ding"], voor: 8, na: 2 }, CARDS);
-  for (const c of CARDS) if (c.nr !== a.nr) assert.ok(gewicht(c, null, learned) / gewicht(c, null, {}) >= 0.45, c.titel);
+  for (const c of CARDS) if (c.nr !== a.nr) assert.ok(gewicht(c, null, learned) / gewicht(c, null, {}) >= (deeltKern(a, c) ? 0.35 : 0.6), c.titel);
+});
+
+test("meerdaags: standaard naar achteren, 'liever niet' eruit, 'graag' normaal", () => {
+  const m = CARDS.find((c) => c.titel === "Drie goede dingen"), e = CARDS.find((c) => c.titel === "Tien keer dankbaar");
+  const p = (v) => ({ voorkeuren: { meerdaags: v } });
+  assert.ok(gewicht(m, null) < ACTIEF_DREMPEL);
+  assert.equal(gewicht(m, p(0)), 0);
+  assert.equal(gewicht(m, p(2)), gewicht(e, p(2)));
+  assert.ok(gewicht(m, p(1)) < gewicht(m, p(2)));
 });

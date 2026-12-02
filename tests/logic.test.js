@@ -1,15 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pickCard, categoryStats, catsThisWeek, clampScore, progress, validBackup } from "../logic.js";
+import { pickCard, categoryStats, catsThisWeek, clampScore, progress, validBackup, STYLE } from "../logic.js";
 import { CARDS, CATS } from "../cards.js";
 
 const fixed = (v) => () => v;
 
-test("data: 100 kaarten, 10 categorieën van 10, unieke nummers", () => {
-  assert.equal(CARDS.length, 100);
-  assert.equal(CATS.length, 10);
-  for (const c of CATS) assert.equal(CARDS.filter((k) => k.cat === c.id).length, 10, c.id);
-  assert.equal(new Set(CARDS.map((c) => c.nr)).size, 100);
+test("data: 290+ kaarten, 15 categorieën, unieke nummers en titels, vooral eendaags", () => {
+  assert.ok(CARDS.length >= 290);
+  assert.equal(CATS.length, 15);
+  for (const c of CATS) { assert.ok(CARDS.filter((k) => k.cat === c.id).length >= 16, c.id); assert.ok(STYLE[c.id], c.id); }
+  assert.equal(new Set(CARDS.map((c) => c.nr)).size, CARDS.length);
+  assert.equal(new Set(CARDS.map((c) => c.titel)).size, CARDS.length);
+  CARDS.forEach((c, i) => assert.equal(c.nr, i + 1));
+  assert.ok(CARDS.filter((c) => dagenVan(c) > 1).length / CARDS.length < 0.05);
+  for (const c of CARDS.slice(100)) assert.equal(dagenVan(c), 1, c.titel);
   for (const c of CARDS) for (const f of ["titel", "opdracht", "duur", "budget", "nodig"]) assert.ok(c[f], `${c.nr}.${f}`);
 });
 
@@ -30,8 +34,8 @@ test("pickCard: alles gedaan -> gedane kaart mag terug", () => {
 
 test("pickCard: geparkeerd en overgeslagen worden vermeden", () => {
   const s = CARDS.filter((c) => c.cat === "A").map((c) => c.nr);
-  const card = pickCard(CARDS, { cat: "A", parkedNrs: s.slice(0, 5), skipNrs: s.slice(5, 9), rng: fixed(0.99) });
-  assert.equal(card.nr, s[9]);
+  const card = pickCard(CARDS, { cat: "A", parkedNrs: s.slice(0, 5), skipNrs: s.slice(5, -1), rng: fixed(0.99) });
+  assert.equal(card.nr, s.at(-1));
 });
 
 test("pickCard: lege categorie -> null", () => {
@@ -65,7 +69,7 @@ test("clampScore", () => {
 });
 
 test("progress en validBackup", () => {
-  assert.deepEqual(progress(CARDS, [{ nr: 1 }, { nr: 1 }, { nr: 2 }]), { gedaan: 2, totaal: 100 });
+  assert.deepEqual(progress(CARDS, [{ nr: 1 }, { nr: 1 }, { nr: 2 }]), { gedaan: 2, totaal: CARDS.length });
   assert.ok(validBackup({ app: "gelukspoor", logs: [], custom: [] }));
   assert.ok(!validBackup({ logs: [] }));
 });

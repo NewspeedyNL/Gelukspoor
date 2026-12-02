@@ -1,4 +1,4 @@
-const CACHE = "gelukspoor-v2";
+const CACHE = "gelukspoor-v3";
 const FILES = ["./", "index.html", "app.html", "app.js", "store.js", "logic.js", "cards.js", "engine.js", "vragenlijst.js", "vragenlijst.html", "privacy.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
