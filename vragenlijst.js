@@ -7,6 +7,7 @@
 //  - TIPI, Ten Item Personality Inventory (Gosling e.a., 2003; vrij te gebruiken)
 //  - AUDIT-C (WHO AUDIT, eerste 3 vragen)
 // Basisbehoeften (autonomie, competentie, verbondenheid) zijn eigen items op basis van de zelfdeterminatietheorie (niet gevalideerd).
+// Korte versie (± 5 min): vragen met kort:true. Ontbrekende schalen worden geschat (zie profiel()); "aanvullen" vraagt de rest.
 // Dit is geen diagnose. Screeningsscores zijn een signaal om eventueel met de huisarts te bespreken.
 
 const HOE_VAAK_2W = [[0, "Helemaal niet"], [1, "Meerdere dagen"], [2, "Meer dan de helft van de dagen"], [3, "Bijna elke dag"]];
@@ -20,11 +21,15 @@ const has = (a, id, v) => Array.isArray(a[id]) && a[id].includes(v);
 export const phq2 = (a) => sum(a, ["phq1", "phq2"]);
 export const gad2 = (a) => sum(a, ["gad1", "gad2"]);
 export const djgScore = (a) => {
+  // kort: 1 emotioneel + 1 sociaal item, geschaald naar 0-3 per kant
+  if (isKort(a)) { const emo = a.djg2 === "ja" ? 3 : a.djg2 === "mm" ? 2 : 0, soc = a.djg4 === "nee" ? 3 : a.djg4 === "mm" ? 2 : 0; return { emo, soc, tot: emo + soc }; }
   const emo = ["djg1", "djg2", "djg3"].filter((k) => a[k] === "ja" || a[k] === "mm").length;
   const soc = ["djg4", "djg5", "djg6"].filter((k) => a[k] === "nee" || a[k] === "mm").length;
   return { emo, soc, tot: emo + soc };
 };
-const needRel = (a) => (Number(a.bh_rel1 || 3) + (6 - Number(a.bh_rel2 || 3))) / 2;
+export const isKort = (a) => a?._modus === "kort";
+const needRel = (a) => (isKort(a) ? Number(a.bh_rel1 || 3) : (Number(a.bh_rel1 || 3) + (6 - Number(a.bh_rel2 || 3))) / 2);
+export const KORT = new Set(["who1", "who2", "who3", "who4", "who5", "s_wonen", "s_kids", "s_kids_lft", "s_relatie", "s_rel_kaarten", "s_gebeurt", "s_verlies", "phq1", "phq2", "gad1", "gad2", "swls3", "djg2", "djg4", "v_contact_spannend", "v_wie_missen", "bh_aut1", "bh_comp1", "bh_rel1", "l_slaap", "l_beperking", "audit1", "audit2", "audit3", "i_blij", "i_nooit", "d_doelen", "p_budget", "p_tijd", "p_meerdaags", "p_hulp", "st_laden", "st_plannen", "st_uitdaging"]);
 
 // type: scale (opties), choice, multi, text. showIf(antwoorden) bepaalt of een vraag verschijnt.
 export const SECTIES = {
@@ -61,13 +66,13 @@ export const VRAGEN = [
     "Moeite met concentreren, bijvoorbeeld bij lezen of tv kijken",
     "Zo traag bewegen of praten dat anderen het konden merken, of juist zo onrustig dat je veel meer bewoog dan normaal",
     "Gedachten dat je beter dood zou kunnen zijn, of dat je jezelf iets aan zou willen doen"]
-    .map((t, i) => ({ id: `phq${i + 3}`, s: "somber", pre: "Hoe vaak had je de afgelopen 2 weken last van:", t, type: "scale", o: HOE_VAAK_2W, showIf: (a) => phq2(a) >= 3 })),
+    .map((t, i) => ({ id: `phq${i + 3}`, s: "somber", pre: "Hoe vaak had je de afgelopen 2 weken last van:", t, type: "scale", o: HOE_VAAK_2W, showIf: (a) => phq2(a) >= 3, kort: true })),
   // --- GAD-2 -> GAD-7 ---
   { id: "gad1", s: "angst", pre: "Hoe vaak had je de afgelopen 2 weken last van:", t: "Je nerveus, angstig of gespannen voelen", type: "scale", o: HOE_VAAK_2W },
   { id: "gad2", s: "angst", pre: "Hoe vaak had je de afgelopen 2 weken last van:", t: "Niet kunnen stoppen met piekeren, of het piekeren niet onder controle kunnen houden", type: "scale", o: HOE_VAAK_2W },
   ...["Je te veel zorgen maken over allerlei dingen", "Moeite om te ontspannen", "Zo onrustig zijn dat stilzitten moeilijk is",
     "Snel geïrriteerd of prikkelbaar zijn", "Bang zijn dat er iets vreselijks zou kunnen gebeuren"]
-    .map((t, i) => ({ id: `gad${i + 3}`, s: "angst", pre: "Hoe vaak had je de afgelopen 2 weken last van:", t, type: "scale", o: HOE_VAAK_2W, showIf: (a) => gad2(a) >= 3 })),
+    .map((t, i) => ({ id: `gad${i + 3}`, s: "angst", pre: "Hoe vaak had je de afgelopen 2 weken last van:", t, type: "scale", o: HOE_VAAK_2W, showIf: (a) => gad2(a) >= 3, kort: true })),
   // --- SWLS ---
   ...["Mijn leven komt in de meeste opzichten overeen met mijn ideaal", "Mijn levensomstandigheden zijn uitstekend", "Ik ben tevreden met mijn leven",
     "Tot nu toe heb ik de belangrijke dingen bereikt die ik in het leven wil", "Als ik mijn leven over zou kunnen doen, zou ik bijna niets veranderen"]
@@ -136,7 +141,9 @@ export function phq9Total(a) { return phq2(a) >= 3 ? sum(a, ["phq1", "phq2", "ph
 export function gad7Total(a) { return gad2(a) >= 3 ? sum(a, ["gad1", "gad2", "gad3", "gad4", "gad5", "gad6", "gad7"]) : null; }
 export function who5(a) { return sum(a, ["who1", "who2", "who3", "who4", "who5"]) * 4; }
 
-export const zichtbaar = (q, a) => !q.showIf || q.showIf(a);
+const condOk = (q, a) => !q.showIf || q.showIf(a);
+export const inSet = (q, a) => !isKort(a) || q.kort || KORT.has(q.id);
+export const zichtbaar = (q, a) => inSet(q, a) && condOk(q, a);
 export const optiesVan = (q, a) => (q.oFrom ? VRAGEN.find((x) => x.id === q.oFrom).o.filter(([v]) => (a[q.oFrom] || []).includes(v)) : q.o);
 
 /** Volgende onbeantwoorde, zichtbare vraag (of null als klaar). */
@@ -151,7 +158,7 @@ export function opschonen(a) {
   let changed = true;
   while (changed) {
     changed = false;
-    for (const q of VRAGEN) if (q.id in b && !zichtbaar(q, b)) { delete b[q.id]; changed = true; }
+    for (const q of VRAGEN) if (q.id in b && !condOk(q, b)) { delete b[q.id]; changed = true; }
   }
   return b;
 }
@@ -168,20 +175,24 @@ const niveau = (v, grenzen) => grenzen.find(([max]) => v <= max)[1];
 
 export function profiel(a, datum = new Date().toISOString()) {
   const p9 = phq9Total(a), g7 = gad7Total(a), w = who5(a), dj = djgScore(a);
-  const swls = sum(a, ["swls1", "swls2", "swls3", "swls4", "swls5"]);
+  const kort = isKort(a);
+  const swls = kort ? Number(a.swls3 || 4) * 5 : sum(a, ["swls1", "swls2", "swls3", "swls4", "swls5"]);
   const t = (i) => Number(a[`tipi${i}`] || 4);
-  const tipi = {
-    E: (t(1) + 8 - t(6)) / 2, A: (8 - t(2) + t(7)) / 2, C: (t(3) + 8 - t(8)) / 2, ES: (8 - t(4) + t(9)) / 2, O: (t(5) + 8 - t(10)) / 2,
-  };
+  const naar7 = (x) => 1 + (Number(x || 3) - 1) * 1.5; // 1-5 -> 1-7
+  const tipi = kort
+    ? { E: naar7(a.st_laden), A: 4, C: 4, ES: Number(a.gad2 ?? 1) >= 2 ? 3 : 4, O: naar7(a.st_uitdaging) }
+    : { E: (t(1) + 8 - t(6)) / 2, A: (8 - t(2) + t(7)) / 2, C: (t(3) + 8 - t(8)) / 2, ES: (8 - t(4) + t(9)) / 2, O: (t(5) + 8 - t(10)) / 2 };
   const n = (x) => Number(a[x] || 3);
-  const behoeften = { autonomie: (n("bh_aut1") + 6 - n("bh_aut2")) / 2, competentie: (n("bh_comp1") + 6 - n("bh_comp2")) / 2, verbondenheid: needRel(a) };
+  const behoeften = kort
+    ? { autonomie: n("bh_aut1"), competentie: n("bh_comp1"), verbondenheid: needRel(a) }
+    : { autonomie: (n("bh_aut1") + 6 - n("bh_aut2")) / 2, competentie: (n("bh_comp1") + 6 - n("bh_comp2")) / 2, verbondenheid: needRel(a) };
   const auditc = sum(a, ["audit1", "audit2", "audit3"]);
   const crisis = Number(a.phq9 || 0) > 0;
   const zwaar = (p9 ?? 0) >= 10 || (g7 ?? 0) >= 10 || w <= 28;
   const opbouw = zwaar || w < 50 || Number(a.phq4 || 0) >= 2;
   const interesses = (a.i_top?.length ? a.i_top : []).concat((a.i_blij || []).filter((x) => !(a.i_top || []).includes(x)));
   const p = {
-    app: "gelukspoor", type: "profiel", versie: 1, datum,
+    app: "gelukspoor", type: "profiel", versie: 1, datum, modus: kort ? "kort" : "volledig",
     scores: {
       who5: w, who5_niveau: niveau(w, [[28, "laag, mogelijk somberheid"], [50, "verlaagd"], [100, "goed"]]),
       phq2: phq2(a), phq9: p9, phq9_niveau: p9 == null ? "niet afgenomen (PHQ-2 onder 3)" : niveau(p9, [[4, "minimaal"], [9, "licht"], [14, "matig"], [19, "matig-ernstig"], [27, "ernstig"]]),
@@ -212,7 +223,7 @@ export function profiel(a, datum = new Date().toISOString()) {
 export function samenvatting(p) {
   const s = p.scores, v = p.voorkeuren;
   const gevoel = `Welzijn (WHO-5) ${s.who5}/100: ${s.who5_niveau}. Stemming: ${s.phq9 == null ? "PHQ-2 " + s.phq2 + "/6" : "PHQ-9 " + s.phq9 + "/27 (" + s.phq9_niveau + ")"}. ` +
-    `Spanning: ${s.gad7 == null ? "GAD-2 " + s.gad2 + "/6" : "GAD-7 " + s.gad7 + "/21 (" + s.gad7_niveau + ")"}. Levenstevredenheid: ${s.swls}/35 (${s.swls_niveau}). Eenzaamheid: ${s.eenzaamheid_niveau}.`;
+    `Spanning: ${s.gad7 == null ? "GAD-2 " + s.gad2 + "/6" : "GAD-7 " + s.gad7 + "/21 (" + s.gad7_niveau + ")"}. Levenstevredenheid: ${s.swls}/35 (${s.swls_niveau}${p.modus === "kort" ? ", geschat" : ""}). Eenzaamheid: ${s.eenzaamheid_niveau}.`;
   const laag = Object.entries(s.behoeften).filter(([, x]) => x < 3).map(([k]) => k);
   return {
     situatie: [p.situatie.wonen, p.situatie.relatie && "relatie: " + p.situatie.relatie, p.situatie.kids !== "nee" && "kids: " + p.situatie.kids, p.situatie.gebeurtenissen.filter((g) => g !== "geen").join(", ")].filter(Boolean).join(" · "),

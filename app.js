@@ -105,7 +105,7 @@ async function screenHome() {
   const [prof, met] = [await getProfiel(), await getMetingen()];
   const lastCheck = [prof?.datum, ...met.map((m) => m.datum)].filter(Boolean).sort().pop();
   const banner = !prof ? `<div class="panel" style="border-left:6px solid var(--gold)"><b>Eerst jou leren kennen</b>
-      <p class="hint" style="margin:6px 0">Doe de vragenlijst (±15 min). Daarna worden de kaarten voor jou gekozen en leren ze van je ervaringen.</p>
+      <p class="hint" style="margin:6px 0">Doe de vragenlijst (snel ±5 min of volledig ±15 min). Daarna worden de kaarten voor jou gekozen en leren ze van je ervaringen.</p>
       <a class="btn gold" style="text-align:center;text-decoration:none" href="vragenlijst.html">Start de vragenlijst</a>
       <button class="btn ghost" id="heb-code">Ik heb al een profielcode</button></div>`
     : dagenSinds(prof.datum) > 60 ? `<div class="panel"><b>Tijd voor een nieuwe meting</b><p class="hint">Je profiel is ruim 2 maanden oud. Doe de vragenlijst opnieuw om te zien wat er veranderd is.</p>
@@ -582,10 +582,12 @@ function bindBanners() {
 }
 
 async function screenMeer() {
+  const prof = await getProfiel();
   const custom = (await DB.all("custom")).filter((c) => c.nr < 2000);
   shell(`
     <button class="btn" id="uitleg">📖 Uitleg: zo werkt Gelukspoor</button>
     <button class="btn ghost" id="beheer">⚙️ Beheer: profiel en deck</button>
+${prof?.modus === "kort" ? `<a class="btn gold" style="text-align:center;text-decoration:none" href="vragenlijst.html?aanvullen">⚡ Snelle vragenlijst aanvullen tot volledig</a>` : ""}
     <a class="btn ghost" style="text-align:center;text-decoration:none" href="vragenlijst.html">📝 Vragenlijst (opnieuw) doen</a>
     <div class="panel"><b>💛 Eigen kaart toevoegen</b>
       <label class="l">Titel</label><input type="text" id="t">
