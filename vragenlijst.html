@@ -54,7 +54,7 @@ function intro() {
   $("#sub").textContent = "vragenlijst";
   $("#m").innerHTML = `${lokaalHtml({ app: "Gelukspoor", wat: "je antwoorden, profiel, dagboek en logboek" })}<div class="panel"><h2>Eerst jou leren kennen</h2>
     <p>Deze vragenlijst bouwt je profiel: je situatie, hoe je je voelt, wat je nodig hebt en wat je wilt. Daarna maakt Gelukspoor jouw kaarten.</p>
-    <p class="hint">Hij bevat erkende vragenlijsten (o.a. WHO-5, PHQ-9, GAD-7, De Jong Gierveld, TIPI). Welke vragen je krijgt, hangt af van je antwoorden. Dit is geen diagnose. Je antwoorden blijven op dit apparaat: er gaat niets naar een server.</p>
+    <p class="hint">Hij bevat erkende vragenlijsten (o.a. WHO-5, PHQ-9, GAD-7, SWLS, TIPI). Welke vragen je krijgt, hangt af van je antwoorden. Dit is geen diagnose. Je antwoorden blijven op dit apparaat: er gaat niets naar een server.</p>
     <p class="hint">Antwoord eerlijk en snel: je eerste ingeving is meestal de beste.</p></div>
     ${telt() ? `<button class="btn gold" id="go">Verder waar je was</button><button class="btn ghost" id="reset">Opnieuw beginnen</button>`
     : `<button class="btn gold" id="kort">⚡ Snelle versie · ± 5 minuten</button>
@@ -123,12 +123,12 @@ function resultaat() {
       <b>Behoefte</b><p>${esc(s.behoefte)}</p><b>Doel</b><p>${esc(s.doel)}</p><b>Stijl</b><p>${esc(s.stijl)}</p>
       ${!p.vlaggen.huisarts ? `<p class="hint">${esc(s.advies)}</p>` : ""}</div>
     <button class="btn gold" id="direct">✦ Bouw mijn kaarten en open de app</button>
-    ${p.modus === "kort" ? `<div class="panel"><b>Snelle versie</b><p class="hint" style="margin:4px 0 8px">Tevredenheid, eenzaamheid en persoonlijkheid zijn geschat uit een paar vragen. Wil je het precieser? Vul de rest aan (± 10 min), je antwoorden blijven staan. Kan ook later via Meer → Beheer.</p>
+    ${p.modus === "kort" ? `<div class="panel"><b>Snelle versie</b><p class="hint" style="margin:4px 0 8px">Tevredenheid, contact en persoonlijkheid zijn geschat uit een paar vragen. Wil je het precieser? Vul de rest aan (± 10 min), je antwoorden blijven staan. Kan ook later via Meer → Beheer.</p>
       <button class="btn ghost" id="aanvul">Nu aanvullen</button></div>` : ""}
     <div class="panel"><b>Of kopieer je profielcode</b><div class="hint">Handig als je de app op een ander apparaat of in een andere browser gebruikt: plak hem daar bij Meer → Beheer → Profiel invoeren.</div>
       <button class="btn" id="kopie">Kopieer profielcode</button><code>${esc(code.slice(0, 80))}…</code></div>
     <button class="btn ghost" id="aanpassen">Antwoorden aanpassen (vorige vraag)</button>
-    <p class="hint">Instrumenten: WHO-5 (WHO, CC BY-NC-SA 3.0 IGO), PHQ-9 en GAD-7 (Spitzer, Kroenke, Williams e.a.), SWLS (Diener e.a.), De Jong Gierveld-schaal, TIPI (Gosling e.a.), AUDIT-C (WHO). Eigen Nederlandse weergave. Geen diagnose.</p>`;
+    <p class="hint">Instrumenten: WHO-5 (WHO, 2024, CC BY-NC-SA 3.0 IGO; Vertaling: niet gemaakt door de WHO; de WHO is niet verantwoordelijk voor de inhoud of juistheid van deze vertaling. Het Engelse origineel is de bindende versie.), PHQ-9 en GAD-7 (Spitzer, Kroenke, Williams e.a.; vrij te gebruiken), SWLS (Diener, Emmons, Larsen &amp; Griffin, 1985), TIPI (Gosling, Rentfrow &amp; Swann, 2003), AUDIT-C (Bush e.a., 1998). Vragen over contact, behoeften en stijl zijn eigen vragen. Geen diagnose.</p>`;
   $("#direct").onclick = async () => {
     try { await kvSet("profiel-nieuw", p); } catch (e) { return alert("Opslaan lukte niet: " + e.message + "\nGebruik de profielcode hieronder."); }
     // bij de snelle versie de antwoorden bewaren, zodat aanvullen later kan

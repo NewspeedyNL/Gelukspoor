@@ -2,10 +2,11 @@
 // Gebruikte erkende instrumenten (eigen Nederlandse weergave):
 //  - WHO-5 Welzijnsindex (WHO, CC BY-NC-SA 3.0 IGO)
 //  - PHQ-2 -> PHQ-9 en GAD-2 -> GAD-7 (Spitzer, Kroenke, Williams e.a.; publiek domein)
-//  - SWLS, Satisfaction With Life Scale (Diener e.a., 1985; vrij voor niet-commercieel gebruik)
-//  - De Jong Gierveld eenzaamheidsschaal, 6-item versie (De Jong Gierveld & Van Tilburg, 2006)
+//  - SWLS, Satisfaction With Life Scale (Diener e.a., 1985; vrij te gebruiken met bronvermelding)
 //  - TIPI, Ten Item Personality Inventory (Gosling e.a., 2003; vrij te gebruiken)
-//  - AUDIT-C (WHO AUDIT, eerste 3 vragen)
+//  - AUDIT-C (Bush e.a., 1998, afgeleid van de WHO AUDIT; publiek domein)
+// Contact (4 vragen) zijn eigen items (niet gevalideerd). De De Jong Gierveld-schaal is eruit: die mag zonder toestemming
+// niet gebruikt worden om bij één persoon eenzaamheid vast te stellen (handleiding VU).
 // Basisbehoeften (autonomie, competentie, verbondenheid) zijn eigen items op basis van de zelfdeterminatietheorie (niet gevalideerd).
 // Korte versie (± 5 min): vragen met kort:true. Ontbrekende schalen worden geschat (zie profiel()); "aanvullen" vraagt de rest.
 // Dit is geen diagnose. Screeningsscores zijn een signaal om eventueel met de huisarts te bespreken.
@@ -15,26 +16,27 @@ const WHO5_OPT = [[5, "De hele tijd"], [4, "Meestal"], [3, "Meer dan de helft va
 const AGREE7 = [[1, "Helemaal mee oneens"], [2, "Mee oneens"], [3, "Een beetje mee oneens"], [4, "Neutraal"], [5, "Een beetje mee eens"], [6, "Mee eens"], [7, "Helemaal mee eens"]];
 const AGREE5 = [[1, "Helemaal niet waar"], [2, "Niet waar"], [3, "Een beetje"], [4, "Waar"], [5, "Helemaal waar"]];
 const JNM = [["ja", "Ja"], ["mm", "Min of meer"], ["nee", "Nee"]];
+const VAAK4 = [[0, "Nooit"], [1, "Soms"], [2, "Vaak"], [3, "Bijna altijd"]];
 
 const sum = (a, ids) => ids.reduce((t, id) => t + (Number(a[id]) || 0), 0);
 const has = (a, id, v) => Array.isArray(a[id]) && a[id].includes(v);
 export const phq2 = (a) => sum(a, ["phq1", "phq2"]);
 export const gad2 = (a) => sum(a, ["gad1", "gad2"]);
-export const djgScore = (a) => {
-  // kort: 1 emotioneel + 1 sociaal item, geschaald naar 0-3 per kant
-  if (isKort(a)) { const emo = a.djg2 === "ja" ? 3 : a.djg2 === "mm" ? 2 : 0, soc = a.djg4 === "nee" ? 3 : a.djg4 === "mm" ? 2 : 0; return { emo, soc, tot: emo + soc }; }
-  const emo = ["djg1", "djg2", "djg3"].filter((k) => a[k] === "ja" || a[k] === "mm").length;
-  const soc = ["djg4", "djg5", "djg6"].filter((k) => a[k] === "nee" || a[k] === "mm").length;
+/** Gemis aan contact (eigen items): emo = gemis van nabijheid (0-3), soc = gemis van een netwerk (0-3), tot 0-6. */
+export const contactScore = (a) => {
+  const n = (k, d) => (a[k] == null ? d : Number(a[k]));
+  const emo = isKort(a) ? n("con_alleen", 0) : Math.round((n("con_alleen", 0) + n("con_band", 0)) / 2);
+  const soc = isKort(a) ? 3 - n("con_steun", 3) : Math.round((3 - n("con_leuk", 3) + 3 - n("con_steun", 3)) / 2);
   return { emo, soc, tot: emo + soc };
 };
 export const isKort = (a) => a?._modus === "kort";
 const needRel = (a) => (isKort(a) ? Number(a.bh_rel1 || 3) : (Number(a.bh_rel1 || 3) + (6 - Number(a.bh_rel2 || 3))) / 2);
-export const KORT = new Set(["who1", "who2", "who3", "who4", "who5", "s_wonen", "s_kids", "s_kids_lft", "s_relatie", "s_rel_kaarten", "s_gebeurt", "s_verlies", "phq1", "phq2", "gad1", "gad2", "swls3", "djg2", "djg4", "v_contact_spannend", "v_wie_missen", "bh_aut1", "bh_comp1", "bh_rel1", "l_slaap", "l_beperking", "audit1", "audit2", "audit3", "i_blij", "i_nooit", "d_doelen", "p_budget", "p_tijd", "p_meerdaags", "p_hulp", "st_laden", "st_plannen", "st_uitdaging"]);
+export const KORT = new Set(["who1", "who2", "who3", "who4", "who5", "s_wonen", "s_kids", "s_kids_lft", "s_relatie", "s_rel_kaarten", "s_gebeurt", "s_verlies", "phq1", "phq2", "gad1", "gad2", "swls3", "con_alleen", "con_steun", "v_contact_spannend", "v_wie_missen", "bh_aut1", "bh_comp1", "bh_rel1", "l_slaap", "l_beperking", "audit1", "audit2", "audit3", "i_blij", "i_nooit", "d_doelen", "p_budget", "p_tijd", "p_meerdaags", "p_hulp", "st_laden", "st_plannen", "st_uitdaging"]);
 
 // type: scale (opties), choice, multi, text. showIf(antwoorden) bepaalt of een vraag verschijnt.
 export const SECTIES = {
   intro: "Welkom", situatie: "Je situatie", welzijn: "Hoe gaat het", somber: "Stemming", angst: "Spanning",
-  tevreden: "Tevredenheid", verbonden: "Verbondenheid", behoeften: "Basisbehoeften", persoon: "Persoonlijkheid",
+  tevreden: "Tevredenheid", verbonden: "Contact", behoeften: "Basisbehoeften", persoon: "Persoonlijkheid",
   lijf: "Energie en lijf", interesse: "Wat je raakt", doelen: "Doelen", praktisch: "Praktisch", stijl: "Jouw stijl",
 };
 
@@ -77,14 +79,13 @@ export const VRAGEN = [
   ...["Mijn leven komt in de meeste opzichten overeen met mijn ideaal", "Mijn levensomstandigheden zijn uitstekend", "Ik ben tevreden met mijn leven",
     "Tot nu toe heb ik de belangrijke dingen bereikt die ik in het leven wil", "Als ik mijn leven over zou kunnen doen, zou ik bijna niets veranderen"]
     .map((t, i) => ({ id: `swls${i + 1}`, s: "tevreden", t, type: "scale", o: AGREE7 })),
-  // --- De Jong Gierveld 6 ---
-  ...["Ik ervaar een leegte om me heen", "Ik mis mensen om me heen", "Ik voel me vaak in de steek gelaten",
-    "Er zijn genoeg mensen op wie ik kan terugvallen als het tegenzit", "Ik ken veel mensen op wie ik volledig kan vertrouwen",
-    "Er zijn voldoende mensen met wie ik me nauw verbonden voel"]
-    .map((t, i) => ({ id: `djg${i + 1}`, s: "verbonden", pre: "Hoe ervaar je je situatie nu?", t, type: "scale", o: JNM })),
+  // --- contact (eigen items) ---
+  ...[["con_alleen", "Hoe vaak voelde je je alleen?"], ["con_band", "Hoe vaak miste je iemand die echt dichtbij je staat?"],
+    ["con_leuk", "Hoe vaak had je contact met vrienden of familie waar je blij van werd?"], ["con_steun", "Hoe vaak had je het gevoel dat je bij iemand terecht kon als het tegenzat?"]]
+    .map(([id, t]) => ({ id, s: "verbonden", pre: "De afgelopen maand:", t, type: "scale", o: VAAK4 })),
   { id: "v_contact_spannend", s: "verbonden", t: "Hoe spannend vind je het om contact te zoeken met (oude) vrienden of nieuwe mensen?", type: "scale",
-    showIf: (a) => djgScore(a).tot >= 2, o: [[1, "Niet spannend"], [2, "Een beetje"], [3, "Best spannend"], [4, "Heel spannend"]] },
-  { id: "v_wie_missen", s: "verbonden", t: "Wie mis je het meest? (meerdere mogelijk)", type: "multi", showIf: (a) => djgScore(a).tot >= 2,
+    showIf: (a) => contactScore(a).tot >= 2, o: [[1, "Niet spannend"], [2, "Een beetje"], [3, "Best spannend"], [4, "Heel spannend"]] },
+  { id: "v_wie_missen", s: "verbonden", t: "Wie mis je het meest? (meerdere mogelijk)", type: "multi", showIf: (a) => contactScore(a).tot >= 2,
     o: [["oude_vrienden", "Oude vrienden"], ["familie", "Familie"], ["maatje", "Eén goede vriend(in)"], ["groep", "Een groep of club"], ["partner", "Nabijheid van een partner"]] },
   // --- behoeften (eigen items, ZDT) ---
   ...[["bh_aut1", "Ik heb het gevoel dat ik zelf kies wat ik met mijn leven doe"], ["bh_aut2", "Ik doe veel dingen omdat het moet, niet omdat ik het wil"],
@@ -174,7 +175,7 @@ export const isCrisis = (id, v) => id === "phq9" && Number(v) > 0;
 const niveau = (v, grenzen) => grenzen.find(([max]) => v <= max)[1];
 
 export function profiel(a, datum = new Date().toISOString()) {
-  const p9 = phq9Total(a), g7 = gad7Total(a), w = who5(a), dj = djgScore(a);
+  const p9 = phq9Total(a), g7 = gad7Total(a), w = who5(a), dj = contactScore(a);
   const kort = isKort(a);
   const swls = kort ? Number(a.swls3 || 4) * 5 : sum(a, ["swls1", "swls2", "swls3", "swls4", "swls5"]);
   const t = (i) => Number(a[`tipi${i}`] || 4);
@@ -198,7 +199,7 @@ export function profiel(a, datum = new Date().toISOString()) {
       phq2: phq2(a), phq9: p9, phq9_niveau: p9 == null ? "niet afgenomen (PHQ-2 onder 3)" : niveau(p9, [[4, "minimaal"], [9, "licht"], [14, "matig"], [19, "matig-ernstig"], [27, "ernstig"]]),
       gad2: gad2(a), gad7: g7, gad7_niveau: g7 == null ? "niet afgenomen (GAD-2 onder 3)" : niveau(g7, [[4, "minimaal"], [9, "licht"], [14, "matig"], [21, "ernstig"]]),
       swls, swls_niveau: niveau(swls, [[9, "zeer ontevreden"], [14, "ontevreden"], [19, "licht ontevreden"], [20, "neutraal"], [25, "licht tevreden"], [30, "tevreden"], [35, "zeer tevreden"]]),
-      eenzaamheid: dj, eenzaamheid_niveau: niveau(dj.tot, [[1, "niet eenzaam"], [4, "matig eenzaam"], [6, "sterk eenzaam"]]),
+      eenzaamheid: dj, eenzaamheid_niveau: niveau(dj.tot, [[1, "genoeg contact"], [3, "mist soms contact"], [6, "mist veel contact"]]),
       tipi, behoeften, auditc,
     },
     situatie: {
@@ -223,7 +224,7 @@ export function profiel(a, datum = new Date().toISOString()) {
 export function samenvatting(p) {
   const s = p.scores, v = p.voorkeuren;
   const gevoel = `Welzijn (WHO-5) ${s.who5}/100: ${s.who5_niveau}. Stemming: ${s.phq9 == null ? "PHQ-2 " + s.phq2 + "/6" : "PHQ-9 " + s.phq9 + "/27 (" + s.phq9_niveau + ")"}. ` +
-    `Spanning: ${s.gad7 == null ? "GAD-2 " + s.gad2 + "/6" : "GAD-7 " + s.gad7 + "/21 (" + s.gad7_niveau + ")"}. Levenstevredenheid: ${s.swls}/35 (${s.swls_niveau}${p.modus === "kort" ? ", geschat" : ""}). Eenzaamheid: ${s.eenzaamheid_niveau}.`;
+    `Spanning: ${s.gad7 == null ? "GAD-2 " + s.gad2 + "/6" : "GAD-7 " + s.gad7 + "/21 (" + s.gad7_niveau + ")"}. Levenstevredenheid: ${s.swls}/35 (${s.swls_niveau}${p.modus === "kort" ? ", geschat" : ""}). Contact: ${s.eenzaamheid_niveau}.`;
   const laag = Object.entries(s.behoeften).filter(([, x]) => x < 3).map(([k]) => k);
   return {
     situatie: [p.situatie.wonen, p.situatie.relatie && "relatie: " + p.situatie.relatie, p.situatie.kids !== "nee" && "kids: " + p.situatie.kids, p.situatie.gebeurtenissen.filter((g) => g !== "geen").join(", ")].filter(Boolean).join(" · "),

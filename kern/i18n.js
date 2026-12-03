@@ -24,8 +24,9 @@ export function maakVertaler(dict) {
     else exact.set(norm(k), v);
   }
   pat.sort((a, b) => b[2] - a[2]);
-  const los = (x) => exact.get(norm(x)) ?? x;
-  return (s) => {
+  // stukjes binnen een patroon worden zelf ook vertaald (exact of via een kleiner patroon)
+  const los = (x) => (x.length < 400 ? vertaal(x) : x);
+  const vertaal = (s) => {
     if (typeof s !== "string") return s;
     const m = s.match(/^(\s*)([\s\S]*?)(\s*)$/); const k = norm(m[2]);
     if (!k || !/[a-zA-Zà-ÿ]/.test(k)) return s;
@@ -34,6 +35,7 @@ export function maakVertaler(dict) {
     if (t == null && deel.length) { let x = k; for (const [re, v] of deel) x = x.replace(re, (_, a) => a + v); if (x !== k) t = x; }
     return t == null ? s : m[1] + t + m[3];
   };
+  return vertaal;
 }
 
 const OVERSLAAN = new Set(["SCRIPT", "STYLE", "TEXTAREA", "CODE", "INPUT"]);
