@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { VRAGEN, volgende, opschonen, voortgang, profiel, naarCode, vanCode, phq9Total, gad7Total, who5, djgScore, isCrisis } from "../vragenlijst.js";
 import { deriveTags, gewicht, bouwDeck, verwerkFeedback, gelijkenis, deeltKern, opbouwActief, ACTIEF_DREMPEL } from "../engine.js";
 import { pickForMoment } from "../logic.js";
@@ -216,4 +217,60 @@ test("meerdaags: standaard naar achteren, 'liever niet' eruit, 'graag' normaal",
   assert.equal(gewicht(m, p(0)), 0);
   assert.equal(gewicht(m, p(2)), gewicht(e, p(2)));
   assert.ok(gewicht(m, p(1)) < gewicht(m, p(2)));
+});
+
+// ---------- snelle versie ----------
+function doorloopKort(kies) {
+  let a = { _modus: "kort" }, n = 0;
+  for (let q = volgende(a); q; q = volgende(a)) { a[q.id] = kies(q, a); a = opschonen(a); if (++n > 200) throw new Error("lus"); }
+  return a;
+}
+
+test("kort: max 38 vragen zonder vervolg, geldig profiel met modus kort", () => {
+  const a = doorloopKort((q) => (/^(phq|gad)/.test(q.id) ? 0 : eerste(q)));
+  const n = Object.keys(a).length - 1;
+  assert.ok(n <= 38 && n >= 20, "aantal " + n);
+  assert.ok(!("tipi1" in a) && !("swls1" in a));
+  const p = profiel(a);
+  assert.equal(p.modus, "kort");
+  for (const k of ["E", "A", "C", "ES", "O"]) assert.ok(p.scores.tipi[k] >= 1 && p.scores.tipi[k] <= 7, k);
+  assert.ok(p.scores.swls >= 5 && p.scores.swls <= 35);
+  for (const v of Object.values(p.scores.behoeften)) assert.ok(v >= 1 && v <= 5);
+  assert.deepEqual(vanCode(naarCode(p)).modus, "kort");
+  assert.ok(bouwDeck(CARDS, p).actief > 50);
+});
+
+test("kort: positieve PHQ-2 vraagt toch de volledige PHQ-9 (crisisvraag)", () => {
+  const a = doorloopKort((q) => (q.id === "phq1" || q.id === "phq2" ? 3 : eerste(q)));
+  assert.ok("phq9" in a); assert.notEqual(phq9Total(a), null);
+  assert.ok(isCrisis("phq9", 1));
+});
+
+test("kort: eenzaamheid geschaald, zelfde grenzen als volledig", () => {
+  assert.equal(djgScore({ _modus: "kort", djg2: "ja", djg4: "nee" }).tot, 6);
+  assert.equal(djgScore({ _modus: "kort", djg2: "nee", djg4: "ja" }).tot, 0);
+});
+
+test("aanvullen: kort -> volledig behoudt antwoorden en vraagt alleen de rest", () => {
+  const a = doorloopKort((q) => (/^(phq|gad)/.test(q.id) ? 0 : eerste(q)));
+  const vol = { ...a, _modus: "vol" };
+  const q = volgende(vol); assert.ok(q && !(q.id in a));
+  let b = vol, n = 0;
+  for (let x = volgende(b); x; x = volgende(b)) { b[x.id] = eerste(x); b = opschonen(b); n++; }
+  for (const k of Object.keys(a)) if (k !== "_modus") assert.deepEqual(b[k], a[k], k);
+  assert.equal(profiel(b).modus, "volledig");
+  assert.ok("tipi1" in b && "swls1" in b);
+  assert.ok(n > 20);
+});
+
+test("vragenlijst.html biedt snel en volledig aan, app biedt aanvullen", () => {
+  const h = readFileSync(new URL("../vragenlijst.html", import.meta.url), "utf8");
+  assert.match(h, /Snelle versie/); assert.match(h, /Volledige versie/); assert.match(h, /aanvullen/);
+  assert.match(readFileSync(new URL("../app.js", import.meta.url), "utf8"), /vragenlijst\.html\?aanvullen/);
+});
+
+test("kort: WHO-5 zit erin (opbouwmodus en 14-dagencheck)", () => {
+  const a = doorloopKort((q) => (/^(phq|gad)/.test(q.id) ? 0 : eerste(q)));
+  for (let i = 1; i <= 5; i++) assert.ok(`who${i}` in a);
+  assert.equal(profiel(a).scores.who5, 100);
 });

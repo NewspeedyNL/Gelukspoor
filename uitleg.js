@@ -3,7 +3,7 @@ export const UITLEG = [
   { titel: "Wat is Gelukspoor?", html: `<p>Gelukspoor geeft je kaarten met kleine, concrete opdrachten: alleen, met je kinderen, met je partner, buiten, iets maken, iets geks. Je doet er één tegelijk.</p>
     <p>De app leert wat jou goed doet. Hoe vaker je een kaart beoordeelt, hoe beter de volgende kaart past.</p>` },
   { titel: "Beginnen", html: `<ol>
-    <li>Doe de <b>vragenlijst</b> (ongeveer 15 minuten) over je situatie, hoe het gaat, wat je nodig hebt en wat je leuk vindt.</li>
+    <li>Doe de <b>vragenlijst</b> (snel ongeveer 5 minuten, volledig ongeveer 15; de snelle kun je later aanvullen) over je situatie, hoe het gaat, wat je nodig hebt en wat je leuk vindt.</li>
     <li>Gelukspoor bouwt daaruit <b>jouw deck</b>: uit bijna 300 kaarten in 15 categorieën krijgen de passende kaarten de grootste kans.</li>
     <li>Op een iPhone: zet de app eerst op je beginscherm en doe de vragenlijst daarna vanuit de app. Lukt dat niet, dan kun je de <b>profielcode</b> plakken via Meer → Beheer.</li></ol>` },
   { titel: "Een kaart trekken", html: `<ol>
