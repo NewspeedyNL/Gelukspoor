@@ -5,12 +5,15 @@ export const DB_NAAM = "gelukspoor";
 export const DB = (() => {
   let dbp;
   const open = () => (dbp ??= new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAAM, 1);
-    r.onupgradeneeded = () => {
+    const r = indexedDB.open(DB_NAAM, 2);
+    r.onupgradeneeded = (e) => {
       const d = r.result;
-      d.createObjectStore("logs", { keyPath: "id", autoIncrement: true });
-      d.createObjectStore("custom", { keyPath: "nr" });
-      d.createObjectStore("kv");
+      if (e.oldVersion < 1) {
+        d.createObjectStore("logs", { keyPath: "id", autoIncrement: true });
+        d.createObjectStore("custom", { keyPath: "nr" });
+        d.createObjectStore("kv");
+      }
+      if (e.oldVersion < 2) d.createObjectStore("dagboek", { keyPath: "dag" }); // privé dagboek: { dag, stemming, notitie, fotos }
     };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));

@@ -62,6 +62,15 @@ label.l{display:block;font-weight:600;font-size:13px;margin:12px 0 4px;color:var
 .big{font:700 54px Georgia,serif;text-align:center;margin:10px 0}
 .center{text-align:center}
 .photo-full{width:100%;border-radius:14px;margin-top:10px}
+.smileys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0}
+.smileys button{border:1.5px solid #ddd;background:#fff;border-radius:14px;padding:8px 0 6px;cursor:pointer;color:var(--grey)}
+.smileys button span{display:block;font-size:30px;line-height:1.2}.smileys button small{font-size:11px}
+.smileys button.on{border-color:var(--navy);background:#2A356014;color:var(--ink)}
+.kal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px;text-align:center}
+.kal span{font-size:11px;color:var(--grey)}
+.kal button{position:relative;aspect-ratio:1;border:0;border-radius:10px;background:#f1efe9;font:600 13px system-ui;color:var(--ink);cursor:pointer;padding:0}
+.kal button.nu{outline:2px solid var(--navy)}.kal button:disabled{opacity:.35}
+.kal button em{position:absolute;bottom:1px;right:4px;font-style:normal;font-size:14px;color:var(--navy)}
 .fade{animation:fade .35s ease}@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
 </style>
 </head>

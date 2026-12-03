@@ -54,7 +54,7 @@ export function opbouwActief(profile, metingen = []) {
 
 export const MEERDAAGS = { 0: 0, 1: 0.5, 2: 1, standaard: 0.3 };
 
-export function gewicht(card, profile, learned = {}, opbouw = false) {
+export function gewicht(card, profile, learned = {}, opbouw = false, stemFactor = null) {
   const tags = deriveTags(card);
   if ((learned.retired || []).includes(card.nr)) return 0;
   let w = 1;
@@ -102,14 +102,16 @@ export function gewicht(card, profile, learned = {}, opbouw = false) {
   if (opbouw) { mul(tags.has("en:3"), 0.4); mul(tags.has("size:groot"), 0.5); mul(tags.has("size:klein"), 1.4); }
   for (const tg of tags) if (learned.tag?.[tg]) w *= learned.tag[tg];
   if (learned.card?.[card.nr]) w *= learned.card[card.nr];
+  // stemmingsfactor uit de dagstemming (alleen getallen)
+  if (stemFactor) { w *= stemFactor.cat?.[card.cat] ?? 1; w *= stemFactor.card?.[card.nr] ?? 1; }
   return clamp(Math.round(w * 1000) / 1000, 0, 10);
 }
 
 export const ACTIEF_DREMPEL = 0.35;
 
-export function bouwDeck(cards, profile, learned = {}, metingen = []) {
+export function bouwDeck(cards, profile, learned = {}, metingen = [], stemFactor = null) {
   const opbouw = opbouwActief(profile, metingen);
-  const items = cards.map((c) => ({ card: c, w: gewicht(c, profile, learned, opbouw) })).sort((a, b) => b.w - a.w);
+  const items = cards.map((c) => ({ card: c, w: gewicht(c, profile, learned, opbouw, stemFactor) })).sort((a, b) => b.w - a.w);
   const actief = items.filter((x) => x.w >= ACTIEF_DREMPEL);
   const perCat = {};
   for (const x of actief) perCat[x.card.cat] = (perCat[x.card.cat] || 0) + 1;
