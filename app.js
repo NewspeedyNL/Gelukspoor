@@ -2,7 +2,7 @@ import { CATS, CARDS } from "./cards.js";
 import { bouwDeck, verwerkFeedback, REDENEN, opbouwActief } from "./engine.js";
 import { DB, kvGet, kvSet } from "./store.js";
 import { vanCode } from "./vragenlijst.js";
-import { SMILEYS, STEMKLEUR, smiley, stemmingen, stemmingsEffect, stemmingsFactoren, kaartenOpDag, maandKalender, weekTerugblik, topFlop, weekId, MIN_DAGEN } from "./dagboek.js";
+import { SMILEYS, STEMKLEUR, smiley, stemmingen, stemmingsEffect, stemmingsFactoren, kaartenOpDag, maandKalender, weekTerugblik, topFlop, weekId, MIN_DAGEN, profielSuggestie, pasSuggestieToe, draaiSuggestieTerug } from "./dagboek.js";
 import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup, dagenVan, lopendStatus, isoDag, telbaar } from "./logic.js";
 
 
@@ -117,7 +117,8 @@ async function screenHome() {
   const weekPanel = (wd === 0 || wd === 1) && (await kvGet("week-gezien", "")) !== wid && logs.length
     ? `<div class="panel" style="border-left:6px solid var(--gold)"><b>Je week in een oogopslag</b><p class="hint" style="margin:6px 0">Kijk terug op je stemming en kaarten van deze week.</p>
       <button class="btn ghost" id="week">Bekijk terugblik</button></div>` : "";
-  shell(`${prof?.vlaggen?.crisis ? helpPanel() : ""}${banner}${stemPanel}${weekPanel}
+  const sg = prof ? await getSuggestie() : null;
+  shell(`${prof?.vlaggen?.crisis ? helpPanel() : ""}${banner}${stemPanel}${weekPanel}${suggestiePanel(sg)}
     <div class="panel"><b>${p.gedaan}</b> van ${p.totaal} kaarten beleefd
       <div class="bar"><i style="width:${(100 * p.gedaan) / p.totaal}%"></i></div>
       <div class="hint" style="margin-top:8px">${wk >= 3 ? `Mooi gemixt: ${wk} categorieën deze week.` : `Deze week ${wk} van de 3 categorieën. Een mix werkt het best.`}</div></div>
@@ -145,6 +146,7 @@ async function screenHome() {
   if ($("#heb-code")) $("#heb-code").onclick = () => { tab = "meer"; screenBeheer(); };
   if ($("#check")) $("#check").onclick = screenCheck;
   bindSmileys(async (v) => { await bewaarDag({ ...(dagVandaag || { dag: vandaag, notitie: "", fotos: [] }), stemming: v }); screenHome(); });
+  bindSuggestie(sg, screenHome);
   if ($("#week")) $("#week").onclick = async () => { await kvSet("week-gezien", wid); tab = "inzicht"; route(); };
   document.querySelectorAll("[data-lopend]").forEach((b) => (b.onclick = () => openLopend(lopend.find((x) => x.id === b.dataset.lopend))));
   document.querySelectorAll("[data-parked]").forEach((b) => (b.onclick = async () => {
@@ -412,6 +414,29 @@ const fmtDag = (dag) => new Date(dag + "T12:00:00").toLocaleDateString("nl-NL", 
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
 let kalMaand = null;
 
+// ---------- voorstel van de app: profiel aanpassen, jij beslist ----------
+async function getSuggestie() { return profielSuggestie(await getEffect(), await DB.all("logs"), await kvGet("suggesties", [])); }
+function suggestiePanel(sg) {
+  if (!sg) return "";
+  const naam = catInfo(sg.cat)?.naam || sg.cat, w = String(Math.abs(sg.waarde)).replace(".", ",");
+  const reden = sg.bron === "stemming"
+    ? `Op dagen met een kaart uit ${naam} was je dag gemiddeld ${w} smiley ${sg.waarde > 0 ? "beter" : "minder"} dan normaal (${sg.n} keer).`
+    : `Na kaarten uit ${naam} voelde je je gemiddeld ${sg.waarde > 0 ? "beter" : "minder"} dan ervoor (${sg.n} keer).`;
+  return `<div class="panel" style="border-left:6px solid ${STYLE[sg.cat]?.kleur || "var(--gold)"}"><b>💡 Voorstel</b>
+    <p style="margin:6px 0">${esc(reden)}</p><p style="margin:0 0 6px"><b>${sg.richting === "vaker" ? `Vaker ${esc(naam)}-kaarten trekken?` : `Minder vaak ${esc(naam)}-kaarten trekken?`}</b></p>
+    <button class="btn" id="sg-ja">${sg.richting === "vaker" ? "Ja, vaker" : "Ja, minder vaak"}</button><button class="btn ghost" id="sg-nee">Nee, laat zo</button>
+    <div class="hint">Je kunt dit altijd terugdraaien bij Meer → Beheer.</div></div>`;
+}
+function bindSuggestie(sg, terug) {
+  if (!sg || !$("#sg-ja")) return;
+  const kies = (keuze) => eenmalig(async () => {
+    if (keuze === "ja") await kvSet("learned", pasSuggestieToe(await getLearned(), sg));
+    await kvSet("suggesties", [...(await kvGet("suggesties", [])), { cat: sg.cat, richting: sg.richting, keuze, datum: new Date().toISOString() }].slice(-100));
+    terug();
+  });
+  $("#sg-ja").onclick = () => kies("ja"); $("#sg-nee").onclick = () => kies("nee");
+}
+
 async function screenDagboek() {
   const nu = new Date(); kalMaand ??= { j: nu.getFullYear(), m: nu.getMonth() };
   const [alle, logs, lopend] = [await DB.all("dagboek"), await DB.all("logs"), await getLopend()];
@@ -514,7 +539,8 @@ async function screenInzicht() {
   const effCats = Object.entries(eff.perCat).sort((a, b) => b[1].effect - a[1].effect);
   const pm = (x) => (x > 0 ? "+" : "") + x;
   const kaartLijst = (l) => l.map((k) => `<div class="d" style="margin-top:6px">${STYLE[k.cat]?.icoon || "✦"} ${esc(k.titel)} <b style="float:right" class="${k.score > 0 ? "up" : "down"}">${k.niets ? "👎" : pm(k.score)}</b></div>`).join("");
-  shell(`<div class="panel"><b>Afgelopen week</b>
+  const sg = await getSuggestie();
+  shell(`${suggestiePanel(sg)}<div class="panel"><b>Afgelopen week</b>
       ${wk.ingevuld ? `<p style="margin:6px 0">Gemiddelde stemming <b>${smiley(Math.round(wk.gemiddeld))} ${wk.gemiddeld}</b>${wk.vorige != null ? ` <span class="hint">(vorige week ${wk.vorige})</span>` : ""}</p>` : `<p class="hint">Vul je dagboek in om je week te zien.</p>`}
       <p class="d">${wk.kaarten} kaart${wk.kaarten === 1 ? "" : "en"} uit ${wk.cats} categorie${wk.cats === 1 ? "" : "ën"}${wk.besteDag ? ` · beste dag: ${fmtDag(wk.besteDag)}` : ""}</p>
       ${wk.besteKaart ? `<p class="d">Meeste effect: ${esc(wk.besteKaart.titel)} (${pm(wk.besteKaart.delta)})</p>` : ""}</div>
@@ -533,6 +559,7 @@ async function screenInzicht() {
         <b class="${s.avgDelta > 0 ? "up" : s.avgDelta < 0 ? "down" : ""}">${s.avgDelta > 0 ? "+" : ""}${s.avgDelta}</b></div>
         <div class="bar"><i style="width:${(100 * Math.abs(s.avgDelta)) / max}%;background:${STYLE[s.cat].kleur}"></i></div></div>`).join("") : `<div class="hint">Nog geen gegevens.</div>`}
     </div>`, { title: "Inzicht", sub: "wat werkt voor jou" });
+  bindSuggestie(sg, screenInzicht);
 }
 
 // ---------- meer ----------
@@ -574,7 +601,7 @@ async function exportBackup() {
   const logs = await DB.all("logs");
   for (const l of logs) l.fotos = await Promise.all((l.fotos || []).map(toDataUrl));
   const data = { app: "gelukspoor", versie: 1, datum: new Date().toISOString(), logs, custom: await DB.all("custom"), parked: await kvGet("parked", []),
-    profiel: await getProfiel(), learned: await getLearned(), metingen: await getMetingen(), profielen: await kvGet("profielen", []),
+    profiel: await getProfiel(), learned: await getLearned(), metingen: await getMetingen(), profielen: await kvGet("profielen", []), suggesties: await kvGet("suggesties", []),
     lopend: await Promise.all((await getLopend()).map(async (it) => ({ ...it, fotos: await Promise.all((it.fotos || []).map(toDataUrl)) }))),
     dagboek: await Promise.all((await DB.all("dagboek")).map(async (d) => ({ ...d, fotos: await Promise.all((d.fotos || []).map(toDataUrl)) }))) };
   const a = document.createElement("a");
@@ -590,7 +617,7 @@ async function importBackup(file) {
     for (const l of data.logs) { l.fotos = await Promise.all((l.fotos || []).map((u) => fetch(u).then((r) => r.blob()))); await DB.put("logs", l); }
     for (const c of data.custom) await DB.put("custom", c);
     await kvSet("parked", data.parked || []);
-    for (const k of ["profiel", "learned", "metingen", "profielen"]) if (data[k] != null) await kvSet(k, data[k]);
+    for (const k of ["profiel", "learned", "metingen", "profielen", "suggesties"]) if (data[k] != null) await kvSet(k, data[k]);
     if (Array.isArray(data.dagboek)) { await DB.clear("dagboek"); for (const d of data.dagboek) await DB.put("dagboek", { ...d, fotos: await Promise.all((d.fotos || []).map((u) => fetch(u).then((r) => r.blob()))) }); }
     if (Array.isArray(data.lopend)) await kvSet("lopend", await Promise.all(data.lopend.map(async (it) => ({ ...it, fotos: await Promise.all((it.fotos || []).map((u) => fetch(u).then((r) => r.blob()))) }))));
     alert("Back-up teruggezet."); route();
@@ -599,7 +626,8 @@ async function importBackup(file) {
 
 // ---------- beheer ----------
 async function screenBeheer() {
-  const [prof, learned, deck, cards] = [await getProfiel(), await getLearned(), await getDeck(), await allCards()];
+  const [prof, learned, deck, cards, sugg] = [await getProfiel(), await getLearned(), await getDeck(), await allCards(), await kvGet("suggesties", [])];
+  const aangenomen = sugg.map((x, i) => ({ ...x, i })).filter((x) => x.keuze === "ja").reverse();
   const byNr = Object.fromEntries(cards.map((c) => [c.nr, c]));
   const tags = Object.entries(learned.tag || {}).sort((a, b) => b[1] - a[1]);
   const top = deck.items.filter((x) => x.w > 0).slice(0, 8), bank = deck.items.filter((x) => x.w > 0 && x.w < 0.35);
@@ -616,11 +644,18 @@ async function screenBeheer() {
     <div class="panel"><b>Wat Gelukspoor over je geleerd heeft</b>${tags.length ? `
       <p class="d" style="margin-top:6px">Meer van: ${tags.filter(([, v]) => v > 1.05).slice(0, 6).map(([t]) => esc(tagLabel(t))).join(", ") || "-"}</p>
       <p class="d">Minder van: ${tags.filter(([, v]) => v < 0.95).slice(-6).reverse().map(([t]) => esc(tagLabel(t))).join(", ") || "-"}</p>` : `<p class="hint">Nog niets. Beoordeel na elke kaart, dan leert de app.</p>`}</div>
+    ${aangenomen.length ? `<div class="panel"><b>Voorstellen die je aannam</b>${aangenomen.map((x) => `<div class="log" style="margin:6px 0"><div class="d">${fmtDate(x.datum)} · ${x.richting === "vaker" ? "vaker" : "minder vaak"} ${esc(catInfo(x.cat)?.naam || x.cat)}</div>
+      <button class="btn ghost small delta" data-sgterug="${x.i}">Terugdraaien</button></div>`).join("")}</div>` : ""}
     <button class="btn ghost" id="reset-leren" style="color:#C62828">Geleerde voorkeuren wissen</button>`, { title: "Beheer", sub: "profiel en deck" });
   $("#imp-prof").onclick = async () => { try { const p = await importProfiel($("#code").value); screenDeckGebouwd(p); } catch (e) { alert(e.message); } };
   document.querySelectorAll("[data-terug]").forEach((b) => (b.onclick = async () => {
     const L = await getLearned(); L.retired = (L.retired || []).filter((n) => n !== +b.dataset.terug); await kvSet("learned", L); screenBeheer();
   }));
+  document.querySelectorAll("[data-sgterug]").forEach((b) => (b.onclick = () => eenmalig(async () => {
+    const lijst = await kvGet("suggesties", []); const x = lijst[+b.dataset.sgterug]; if (!x) return;
+    await kvSet("learned", draaiSuggestieTerug(await getLearned(), x)); x.keuze = "teruggedraaid"; x.terug = new Date().toISOString();
+    await kvSet("suggesties", lijst); screenBeheer();
+  })));
   $("#reset-leren").onclick = async () => { if (confirm("Alles wat de app geleerd heeft wissen? Je logboek blijft.")) { await kvSet("learned", {}); screenBeheer(); } };
 }
 

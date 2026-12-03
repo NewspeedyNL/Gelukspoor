@@ -110,3 +110,47 @@ test("privacy: dagboeknotities gaan nooit de engine in", () => {
   assert.match(app, /stemmingsFactoren\(await getEffect\(\)\)/);
   assert.match(app, /const getStem = async \(\) => stemmingen\(await DB\.all\("dagboek"\)\)/);
 });
+
+import { profielSuggestie, pasSuggestieToe } from "../dagboek.js";
+const eff = (perCat, dagen = 20) => ({ dagen, perCat, perKaart: {} });
+const nu = new Date("2026-12-03T12:00:00");
+
+test("profielSuggestie: sterkste categorie op stemming, richting klopt", () => {
+  const s = profielSuggestie(eff({ B: { n: 3, effect: 0.8 }, S: { n: 4, effect: -1.2 }, A: { n: 2, effect: 3 } }), [], [], nu);
+  assert.deepEqual(s, { cat: "S", waarde: -1.2, bron: "stemming", n: 4, richting: "minder" });
+});
+
+test("profielSuggestie: drempel, te weinig data en te kort dagboek geven niets", () => {
+  assert.equal(profielSuggestie(eff({ B: { n: 5, effect: 0.4 } }), [], [], nu), null);
+  assert.equal(profielSuggestie(eff({ B: { n: 5, effect: 2 } }, 3), [], [], nu), null);
+  assert.equal(profielSuggestie(null, [], [], nu), null);
+});
+
+test("profielSuggestie: zonder dagboek op voor/na-verschil van kaarten", () => {
+  const logs = [log(1, "C", dag(1), 4, 7), log(2, "C", dag(2), 5, 7), log(3, "C", dag(3), 5, 6)];
+  const s = profielSuggestie(null, logs, [], nu);
+  assert.equal(s.cat, "C"); assert.equal(s.bron, "kaart"); assert.equal(s.richting, "vaker"); assert.equal(s.waarde, 1);
+});
+
+test("profielSuggestie: recent besluit (ja of nee) 30 dagen pauze", () => {
+  const e = eff({ B: { n: 3, effect: 1 }, S: { n: 3, effect: 0.6 } });
+  assert.equal(profielSuggestie(e, [], [{ cat: "B", keuze: "nee", datum: "2026-11-20T12:00:00" }], nu).cat, "S");
+  assert.equal(profielSuggestie(e, [], [{ cat: "B", keuze: "ja", datum: "2026-10-01T12:00:00" }], nu).cat, "B");
+});
+
+test("pasSuggestieToe: categorie-tag omhoog/omlaag, begrensd, niet muterend", () => {
+  const L = { tag: { "cat:B": 2.5 }, card: { 1: 2 } };
+  const a = pasSuggestieToe(L, { cat: "B", richting: "vaker" });
+  assert.equal(a.tag["cat:B"], 3); assert.equal(L.tag["cat:B"], 2.5); assert.deepEqual(a.card, { 1: 2 });
+  assert.equal(pasSuggestieToe({}, { cat: "S", richting: "minder" }).tag["cat:S"], 0.75);
+  const c = CARDS.find((k) => k.cat === "B");
+  assert.ok(gewicht(c, null, a) > gewicht(c, null, {}));
+});
+
+import { draaiSuggestieTerug } from "../dagboek.js";
+test("draaiSuggestieTerug: heft toepassen op", () => {
+  for (const richting of ["vaker", "minder"]) {
+    const L = draaiSuggestieTerug(pasSuggestieToe({ tag: { "cat:B": 1.2 } }, { cat: "B", richting }), { cat: "B", richting });
+    assert.ok(Math.abs(L.tag["cat:B"] - 1.2) < 0.002, richting);
+  }
+});

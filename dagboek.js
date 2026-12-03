@@ -118,3 +118,39 @@ export function weekId(d = new Date()) {
   const j = new Date(Date.UTC(x.getUTCFullYear(), 0, 1));
   return `${x.getUTCFullYear()}-W${String(Math.ceil(((x - j) / 864e5 + 1) / 7)).padStart(2, "0")}`;
 }
+
+// ---------- voorstellen: de app stelt een profielaanpassing voor, jij beslist ----------
+export const SUGGESTIE_DREMPEL = 0.5, SUGGESTIE_PAUZE = 30, SUGGESTIE_FACTOR = { vaker: 1.3, minder: 0.75 };
+
+/**
+ * Eén voorstel tegelijk, of null. Score per categorie: stemmingseffect (n>=3, na MIN_DAGEN dagboek),
+ * anders gemiddeld voor/na-verschil / 2 (n>=3). Categorieën met een besluit < 30 dagen oud slaan we over.
+ * besluiten: [{ cat, richting, keuze: "ja"|"nee", datum }]
+ */
+export function profielSuggestie(effect, logs = [], besluiten = [], nu = new Date()) {
+  const recent = new Set(besluiten.filter((b) => (nu - new Date(b.datum)) / 864e5 < SUGGESTIE_PAUZE).map((b) => b.cat));
+  const delta = {};
+  for (const l of logs) if (l.voor != null && l.na != null) (delta[l.cat] ??= []).push(l.na - l.voor);
+  const cats = new Set([...Object.keys(effect?.perCat || {}), ...Object.keys(delta)]);
+  let best = null;
+  for (const cat of cats) {
+    if (recent.has(cat)) continue;
+    const st = effect?.perCat?.[cat];
+    const bron = st && st.n >= 3 && effect.dagen >= MIN_DAGEN ? "stemming" : (delta[cat]?.length ?? 0) >= 3 ? "kaart" : null;
+    if (!bron) continue;
+    const waarde = bron === "stemming" ? st.effect : r1(gem(delta[cat]) / 2);
+    if (Math.abs(waarde) < SUGGESTIE_DREMPEL) continue;
+    if (!best || Math.abs(waarde) > Math.abs(best.waarde)) best = { cat, waarde, bron, n: bron === "stemming" ? st.n : delta[cat].length, richting: waarde > 0 ? "vaker" : "minder" };
+  }
+  return best;
+}
+
+/** Past een geaccepteerd voorstel toe op learned (categorie-tag), zonder te muteren. */
+export function pasSuggestieToe(learned = {}, s) {
+  const tag = `cat:${s.cat}`, oud = learned.tag?.[tag] ?? 1;
+  return { ...learned, tag: { ...(learned.tag || {}), [tag]: Math.round(clamp(oud * SUGGESTIE_FACTOR[s.richting], 0.3, 3) * 1000) / 1000 } };
+}
+
+/** Draait een eerder geaccepteerd voorstel terug. */
+export const draaiSuggestieTerug = (learned = {}, s) => pasSuggestieToe(learned, { cat: s.cat, richting: s.richting === "vaker" ? "terugVaker" : "terugMinder" });
+SUGGESTIE_FACTOR.terugVaker = 1 / SUGGESTIE_FACTOR.vaker; SUGGESTIE_FACTOR.terugMinder = 1 / SUGGESTIE_FACTOR.minder;
