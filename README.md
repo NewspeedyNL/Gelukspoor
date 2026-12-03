@@ -7,7 +7,7 @@ Kleine stappen naar wat jou blij maakt. Een korte vragenlijst, daarna een persoo
 **Live: https://gelukspoor.nl** · Familie: [Vonk](https://github.com/NewspeedyNL/vonk) (voor stellen) en [Slaap](https://github.com/NewspeedyNL/slaap) (voor het slapengaan)
 
 ## Wat de app doet
-- **Vragenlijst** (adaptief; snel ±5 min met 35 vragen of volledig ±15 min; snel is later aan te vullen via Meer → `vragenlijst.html?aanvullen`): situatie, welzijn en behoeften. Er zitten erkende lijsten in: WHO-5, PHQ-2→9, GAD-2→7, SWLS, De Jong Gierveld-6, TIPI en AUDIT-C.
+- **Vragenlijst** (adaptief; snel ±5 min met 35 vragen of volledig ±15 min; snel is later aan te vullen via Meer → `vragenlijst.html?aanvullen`): situatie, welzijn en behoeften. Er zitten erkende lijsten in: WHO-5, PHQ-2→9, GAD-2→7, SWLS, TIPI en AUDIT-C, plus eigen vragen over contact (de De Jong Gierveld-schaal is eruit gehaald: die is niet bedoeld om bij één persoon eenzaamheid vast te stellen). Voorwaarden per lijst: zie `LICENSE-INHOUD.md`.
 - **Persoonlijk deck**: het profiel bepaalt het gewicht van elke kaart. Mee wegen: situatie, wat iemand nooit wil, behoeften, eenzaamheid, persoonlijkheid, interesses, doelen en budget.
 - **Kaart voor nu**: na 6 snelle vragen (tijd, energie, zin, binnen of buiten, wie erbij is, budget) kiest de app een passende kaart. Je kunt een andere kaart vragen of een kaart parkeren als je eerst iets moet regelen.
 - **Doen**: je geeft een startgevoel, voegt foto's en notities toe en geeft een cijfer na afloop. Opdrachten van meerdere dagen krijgen een tussenstand per dag.

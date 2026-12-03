@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { VRAGEN, volgende, opschonen, voortgang, profiel, naarCode, vanCode, phq9Total, gad7Total, who5, djgScore, isCrisis } from "../vragenlijst.js";
+import { VRAGEN, volgende, opschonen, voortgang, profiel, naarCode, vanCode, phq9Total, gad7Total, who5, contactScore, isCrisis } from "../vragenlijst.js";
 import { deriveTags, gewicht, bouwDeck, verwerkFeedback, gelijkenis, deeltKern, opbouwActief, ACTIEF_DREMPEL } from "../engine.js";
 import { pickForMoment } from "../logic.js";
 import { CARDS } from "../cards.js";
@@ -48,8 +48,8 @@ test("adaptief: geen kinderen -> geen leeftijdsvraag; relatie uit -> geen partne
 });
 
 test("adaptief: eenzaam -> vervolgvragen over contact", () => {
-  const a = doorloop((q) => (q.id.startsWith("djg") ? (Number(q.id.slice(3)) <= 3 ? "ja" : "nee") : eerste(q)));
-  assert.equal(djgScore(a).tot, 6);
+  const a = doorloop((q) => (q.id === "con_alleen" || q.id === "con_band" ? 3 : q.id === "con_leuk" || q.id === "con_steun" ? 0 : eerste(q)));
+  assert.equal(contactScore(a).tot, 6);
   assert.ok("v_contact_spannend" in a && "v_wie_missen" in a);
 });
 
@@ -247,8 +247,9 @@ test("kort: positieve PHQ-2 vraagt toch de volledige PHQ-9 (crisisvraag)", () =>
 });
 
 test("kort: eenzaamheid geschaald, zelfde grenzen als volledig", () => {
-  assert.equal(djgScore({ _modus: "kort", djg2: "ja", djg4: "nee" }).tot, 6);
-  assert.equal(djgScore({ _modus: "kort", djg2: "nee", djg4: "ja" }).tot, 0);
+  assert.equal(contactScore({ _modus: "kort", con_alleen: 3, con_steun: 0 }).tot, 6);
+  assert.equal(contactScore({ _modus: "kort", con_alleen: 0, con_steun: 3 }).tot, 0);
+  assert.equal(contactScore({ con_alleen: 3, con_band: 3, con_leuk: 0, con_steun: 0 }).tot, 6);
 });
 
 test("aanvullen: kort -> volledig behoudt antwoorden en vraagt alleen de rest", () => {
@@ -273,4 +274,11 @@ test("kort: WHO-5 zit erin (opbouwmodus en 14-dagencheck)", () => {
   const a = doorloopKort((q) => (/^(phq|gad)/.test(q.id) ? 0 : eerste(q)));
   for (let i = 1; i <= 5; i++) assert.ok(`who${i}` in a);
   assert.equal(profiel(a).scores.who5, 100);
+});
+
+test("vragenlijst: geen De Jong Gierveld meer, wel bronvermeldingen en WHO-vertaalzin", () => {
+  assert.ok(!VRAGEN.some((q) => /^djg/.test(q.id)));
+  const h = readFileSync(new URL("../vragenlijst.html", import.meta.url), "utf8");
+  assert.doesNotMatch(h, /Gierveld/);
+  for (const x of ["WHO-5", "niet gemaakt door de WHO", "Diener", "Gosling", "Bush", "Spitzer"]) assert.ok(h.includes(x), x);
 });

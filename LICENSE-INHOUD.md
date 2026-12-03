@@ -8,7 +8,19 @@
 | Broncode (`*.js`, `*.html`, `*.css`, `*.py`, behalve de teksten hieronder) | MIT, zie `LICENSE` |
 | Kaartteksten, uitleg, handleiding, printkaarten en onderzoeksnotities (`cards.js`, `lp_data.py`, `lp_extra.py`, `uitleg.js`, `ONDERZOEK.md`) | **CC BY-NC-SA 4.0** |
 | De namen Gelukspoor, Vonk en Slaap en de logo's | Niet vrijgegeven. Gebruik ze niet voor een eigen versie of product. |
-| Erkende vragenlijsten (WHO-5, PHQ-9, GAD-7, SWLS, De Jong Gierveld-6, TIPI, AUDIT-C) | Van hun eigen auteurs, onder hun eigen voorwaarden. Deze licentie geldt er niet voor. |
+| Erkende vragenlijsten | Van hun eigen auteurs, onder hun eigen voorwaarden (zie hieronder). Deze licentie geldt er niet voor. |
+
+## Vragenlijsten: voorwaarden (gecontroleerd dec 2026)
+| Lijst | Voorwaarden |
+|---|---|
+| WHO-5 (WHO, 2024) | CC BY-NC-SA 3.0 IGO: niet-commercieel, bronvermelding. Eigen vertaling, met de verplichte WHO-zin dat de WHO de vertaling niet maakte. |
+| PHQ-9, GAD-7 (Spitzer, Kroenke, Williams e.a.) | Geen toestemming nodig om te gebruiken, vertalen of verspreiden. |
+| SWLS (Diener e.a., 1985) | Vrij te gebruiken door onderzoekers en professionals, met bronvermelding. |
+| TIPI (Gosling e.a., 2003) | Vrij voor elk doel, geen toestemming nodig. |
+| AUDIT-C (Bush e.a., 1998) | Publiek domein. |
+| Contact, basisbehoeften, stijl | Eigen vragen, vallen onder CC BY-NC-SA 4.0 hierboven. |
+
+De De Jong Gierveld-eenzaamheidsschaal zit er niet meer in: volgens de handleiding mag die zonder toestemming niet gebruikt worden om bij één persoon te bepalen of die eenzaam is.
 
 ## CC BY-NC-SA 4.0 in het kort
 Je mag de inhoud delen en aanpassen, als je:
