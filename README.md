@@ -2,7 +2,7 @@
 
 Kleine stappen terug naar wat je blij maakt. Eerst een vragenlijst, daarna een persoonlijk deck van bijna 300 opdrachtkaarten in 15 categorieën (bijna allemaal dezelfde dag af te ronden) dat van je feedback leert.
 
-Ontwikkelversie: **https://newspeedynl.github.io/gelukspoor/** (later: https://gelukspoor.nl)
+Live: **https://gelukspoor.nl** (vanaf GitHub Pages). Zusterapps: [Vonk](https://vonk.gelukspoor.nl) en [Slaap](https://slaap.gelukspoor.nl).
 
 ## Opbouw van de site
 | Pagina | Wat |
