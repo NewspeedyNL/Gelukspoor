@@ -27,14 +27,21 @@ export const KERN_EN = {
   "Laatst bijgewerkt: december 2026": "Last updated: December 2026",
 };
 
+/** Voeg woordenboeken samen; __deel-lijsten worden samengevoegd in plaats van overschreven. */
+export function samen(...ds) {
+  const uit = { __deel: {} };
+  for (const d of ds) for (const [k, v] of Object.entries(d)) if (k === "__deel") Object.assign(uit.__deel, v); else uit[k] = v;
+  return uit;
+}
+
 /** Woordenboek voor kaarten: Nederlandse titel/opdracht/nodig → vertaling. tekst: regels "nr|titel|opdracht|nodig". */
 export function kaartWoorden(cards, tekst) {
-  const d = {}, perNr = {};
+  const d = { __deel: {} }, perNr = {};
   for (const r of tekst.trim().split("\n")) { const [nr, ...rest] = r.split("|"); perNr[nr.trim()] = rest; }
   for (const c of cards) {
     const e = perNr[String(c.nr)]; if (!e) continue;
     const [titel, opdracht, nodig] = e;
-    if (titel) d[c.titel] = titel;
+    if (titel) { d[c.titel] = titel; if (c.titel.length > 5) d.__deel[c.titel] = titel; }
     if (opdracht) d[c.opdracht] = opdracht;
     if (c.nodig && nodig && nodig !== "-") { d[c.nodig] = nodig; d["nodig: " + c.nodig] = "needed: " + nodig; }
   }

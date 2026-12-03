@@ -1,7 +1,7 @@
 // English. Dutch is the source language; keys are the Dutch texts as shown on screen. {} = variable part.
 import { CARDS, CATS } from "../cards.js";
 import { KAARTEN_EN, DUUR_EN } from "./en-kaarten.js";
-import { KERN_EN, kaartWoorden } from "../kern/taal-en.js";
+import { KERN_EN, kaartWoorden, samen } from "../kern/taal-en.js";
 
 export const UI = {
   '"Niets voor mij" zet een kaart uit. In Meer → Beheer kun je hem terugzetten.': '"Not for me" switches a card off. You can switch it back on in More → Manage.',
@@ -494,6 +494,5 @@ export function woordenboek() {
   const cats = { A: ["Alone", "Time with yourself"], K: ["With the children", "Experience something together"], V: ["With your partner", "Closer together"], F: ["Friends & family", "Restoring contact"], N: ["New people", "Making your world bigger"], B: ["Outdoors & moving", "Body and fresh air"], S: ["Speed & adrenaline", "Full throttle for a bit"], M: ["Making & learning", "Getting the hang of something"], G: ["Do something crazy", "Never done before"], T: ["Looking back", "Finding happiness from back then"], Z: ["Care for yourself", "Recharging body and mind"], C: ["Culture & going out", "See, hear, experience"], H: ["Giving", "Doing good for someone else"], L: ["Good food", "Cooking, tasting, eating together"], D: ["Home & garden", "Making your place nicer"] };
   d.__deel = { "Eigen kaarten": "Your own cards" };
   for (const c of CATS) if (cats[c.id]) { d[c.naam] = cats[c.id][0]; d[c.sub] = cats[c.id][1]; d.__deel[c.naam] = cats[c.id][0]; }
-  Object.assign(d, kaartWoorden(CARDS, KAARTEN_EN));
-  return d;
+  return samen(kaartWoorden(CARDS, KAARTEN_EN), d);
 }
