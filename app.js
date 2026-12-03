@@ -1,4 +1,5 @@
 import { CATS, CARDS } from "./cards.js";
+import { maakKaart } from "./kern/kaart.js";
 import { bouwDeck, verwerkFeedback, REDENEN, opbouwActief } from "./engine.js";
 import { DB, kvGet, kvSet } from "./store.js";
 import { vanCode, naarCode } from "./vragenlijst.js";
@@ -195,7 +196,7 @@ async function draw(cat, skip = [], ctx = null) {
 function showCard(c, { cat, skip, ctx = null, relaxed = false, fromParked = false }) {
   const st = STYLE[c.cat]; const ci = catInfo(c.cat);
   shell(`
-    <div class="stage"><div class="flip" id="flip">
+    <div class="stage"><div class="flip" id="flip" data-icoon="${st.icoon}">
       <div class="face back" style="background:linear-gradient(160deg,${st.kleur},#111a)">
         <div style="font-size:34px;color:#FFE7A3">✦</div><div class="logo">Gelukspoor</div>
         <div class="tap">${st.icoon} ${esc(ci.naam)}</div><div class="tap">tik om te openen</div></div>
@@ -210,9 +211,7 @@ function showCard(c, { cat, skip, ctx = null, relaxed = false, fromParked = fals
       ${fromParked ? `<button class="btn ghost" id="unpark">Haal uit geparkeerd</button>` :
       `<button class="btn ghost" id="park">Eerst iets regelen: parkeer</button><button class="btn ghost" id="next">Andere kaart</button>`}
       <button class="btn ghost" id="home">Terug</button></div>`, { title: ci.naam, sub: ci.sub, nav: false });
-  const flip = $("#flip");
-  flip.onclick = () => { flip.classList.add("open"); setTimeout(() => ($("#acts").style.visibility = "visible"), 450); };
-  if (fromParked) flip.click();
+  maakKaart($("#flip"), { onOpen: () => ($("#acts").style.visibility = "visible"), open: fromParked });
   $("#home").onclick = route;
   $("#start").onclick = () => eenmalig(async () => {
     await removeParked(c.nr);
