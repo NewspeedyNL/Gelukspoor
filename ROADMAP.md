@@ -19,7 +19,7 @@ Gemeenschappelijk: geen server (privacy top), offline, geen build-stap. Risico: 
 - [ ] Mailadres info@gelukspoor.nl echt laten werken (TransIP mail of doorsturen)
 - [ ] Screenshots + 30-sec schermopname per app op de landingspagina
 - [x] Voorwaarden TIPI: vrij te gebruiken voor elk doel, geen toestemming nodig (Gosling, gosling.psy.utexas.edu)
-- [ ] **De Jong Gierveld-6**: volgens de handleiding (VU, van Tilburg) bedoeld voor wetenschappelijk surveyonderzoek, met bronvermelding. Gebruik om bij één persoon te bepalen of die eenzaam is, mag niet zonder toestemming. Gelukspoor doet dat wel (profiel per persoon). Keuze: toestemming vragen aan prof. T.G. van Tilburg (VU Amsterdam), of de 6 vragen vervangen door eigen vragen over contact.
+- [x] Voorwaarden van alle lijsten gecontroleerd (zie LICENSE-INHOUD.md). De Jong Gierveld-6 vervangen door 4 eigen vragen over contact; WHO-vertaalzin toegevoegd.
 - [ ] 3-5 professionals een maand laten proberen (fysio, POH-GGZ, coach); feedback in GitHub-issues of een vast mailformat
 
 ## Fase 2 – Onderhoud (doorlopend)
