@@ -1,3 +1,4 @@
+import { hulpTekst } from "./kern/hulp.js";
 // Handleiding, getoond in de app (Meer → Uitleg). Vaste tekst, geen gebruikersdata.
 export const UITLEG = [
   { titel: "Wat is Gelukspoor?", html: `<p>Gelukspoor geeft je kaarten met kleine, concrete opdrachten: alleen, met je kinderen, met je partner, buiten, iets maken, iets geks. Je doet er één tegelijk.</p>
@@ -30,5 +31,5 @@ export const UITLEG = [
     <li>Begin klein. Een kaart van 10 minuten die je doet, is meer waard dan een grote die blijft liggen.</li>
     <li>Kijk af en toe in <b>Inzicht</b>: welke categorieën geven jou het meeste op?</li></ul>` },
   { titel: "Je gegevens", html: `<p>Je antwoorden, je logboek en je foto's staan alleen op deze telefoon. Er is geen account en niets gaat naar een server. Maak af en toe een <b>back-up</b> via Meer, zeker voordat je van telefoon wisselt.</p>` },
-  { titel: "Hulp nodig?", html: `<p>Gelukspoor stelt geen diagnose en vervangt geen hulpverlener. Blijft het somber? Praat met je huisarts. Denk je aan doodgaan? Bel <b>113</b> of <b>0800-0113</b> (gratis, dag en nacht). Bij direct gevaar: <b>112</b>.</p>` },
+  { titel: "Hulp nodig?", html: `<p>Gelukspoor stelt geen diagnose en vervangt geen hulpverlener. Blijft het somber? Praat met je huisarts. Denk je aan doodgaan? ${hulpTekst()}</p>` },
 ];

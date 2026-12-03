@@ -70,7 +70,7 @@ test("scoring: WHO-5 x4, crisis bij PHQ-9 item 9", () => {
   const a = doorloop((q) => (q.id.startsWith("phq") ? (q.id === "phq9" ? 1 : 2) : eerste(q)));
   const p = profiel(a);
   assert.ok(p.vlaggen.crisis && p.vlaggen.huisarts && p.vlaggen.opbouw);
-  assert.match(p.samenvatting.advies, /113/);
+  assert.match(p.samenvatting.advies, /hulplijn/);
 });
 
 test("profielcode: heen en terug, ook met emoji en accenten", () => {

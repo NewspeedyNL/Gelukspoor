@@ -231,7 +231,7 @@ export function samenvatting(p) {
     behoefte: laag.length ? `Het meest tekort aan: ${laag.join(", ")}.` : "Basisbehoeften redelijk vervuld.",
     doel: p.doelen.length ? p.doelen.join(", ") : "nog geen doel gekozen",
     stijl: `${v.laden <= 2 ? "laadt op van alleen zijn" : v.laden >= 4 ? "laadt op van mensen" : "laadt op van allebei"}, ${v.spontaan >= 4 ? "spontaan" : v.spontaan <= 2 ? "planner" : "flexibel"}, comfortzone ${v.uitdaging}/5`,
-    advies: p.vlaggen.crisis ? "Je gaf aan dat je soms denkt aan doodgaan of jezelf iets aandoen. Praat hier vandaag over: bel 113 of 0800-0113 (gratis, 24/7) of je huisarts."
+    advies: p.vlaggen.crisis ? "Je gaf aan dat je soms denkt aan doodgaan of jezelf iets aandoen. Praat hier vandaag over met een hulplijn (hieronder) of je huisarts."
       : p.vlaggen.huisarts ? "Je scores wijzen op flinke somberheid of spanning. Bespreek dit met je huisarts; dat is geen falen, het is goed te behandelen. De kaarten starten klein en haalbaar."
       : p.vlaggen.opbouw ? "Je welzijn is verlaagd. De kaarten beginnen in opbouwmodus: klein en haalbaar." : "Je kunt meteen breed beginnen.",
   };
