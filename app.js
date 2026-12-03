@@ -3,7 +3,8 @@ import { bouwDeck, verwerkFeedback, REDENEN, opbouwActief } from "./engine.js";
 import { DB, kvGet, kvSet } from "./store.js";
 import { vanCode, naarCode } from "./vragenlijst.js";
 import { SMILEYS, STEMKLEUR, smiley, stemmingen, stemmingsEffect, stemmingsFactoren, kaartenOpDag, maandKalender, weekTerugblik, topFlop, weekId, MIN_DAGEN, profielSuggestie, pasSuggestieToe, draaiSuggestieTerug } from "./dagboek.js";
-import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup, dagenVan, lopendStatus, isoDag, telbaar } from "./logic.js";
+import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup, dagenVan, lopendStatus, isoDag, telbaar, backupNodig } from "./logic.js";
+import { UITLEG } from "./uitleg.js";
 
 
 // ---------- helpers ----------
@@ -73,10 +74,10 @@ async function screenDeckGebouwd(p) {
 
 // ---------- weergave ----------
 let tab = "kaarten";
-function shell(html, { title = "Gelukspoor", sub = "volg het spoor naar wat jou blij maakt", nav = true } = {}) {
+function shell(html, { title = "Gelukspoor", sub = "kleine stappen naar wat jou blij maakt", nav = true } = {}) {
   freeUrls();
   $("#app").innerHTML = `
-  <header class="top"><span class="spark" style="top:14px;right:40px">✦</span><span class="spark" style="top:44px;right:90px;font-size:8px">✦</span>
+  <header class="top"><img class="hlogo" src="icons/logo.svg" alt="">
     <h1>${esc(title)}</h1><p>${esc(sub)}</p></header>
   <main class="fade">${html}</main>
   ${nav ? `<nav class="bottom">${[["kaarten", "🃏", "Kaarten"], ["dagboek", "📔", "Dagboek"], ["inzicht", "📈", "Inzicht"], ["meer", "⋯", "Meer"]]
@@ -118,7 +119,8 @@ async function screenHome() {
     ? `<div class="panel" style="border-left:6px solid var(--gold)"><b>Je week in een oogopslag</b><p class="hint" style="margin:6px 0">Kijk terug op je stemming en kaarten van deze week.</p>
       <button class="btn ghost" id="week">Bekijk terugblik</button></div>` : "";
   const sg = prof ? await getSuggestie() : null;
-  shell(`${prof?.vlaggen?.crisis ? helpPanel() : ""}${banner}${stemPanel}${weekPanel}${suggestiePanel(sg)}
+  const banners = prof ? await bannersHtml() : "";
+  shell(`${prof?.vlaggen?.crisis ? helpPanel() : ""}${banner}${banners}${stemPanel}${weekPanel}${suggestiePanel(sg)}
     <div class="panel"><b>${p.gedaan}</b> van ${p.totaal} kaarten beleefd
       <div class="bar"><i style="width:${(100 * p.gedaan) / p.totaal}%"></i></div>
       <div class="hint" style="margin-top:8px">${wk >= 3 ? `Mooi gemixt: ${wk} categorieën deze week.` : `Deze week ${wk} van de 3 categorieën. Een mix werkt het best.`}</div></div>
@@ -133,7 +135,7 @@ async function screenHome() {
         <span class="delta">${st.afronden || (st.meerdaags && !st.vandaagIngevuld) ? "●" : "›"}</span></div>`;
     }).join("")}</div>` : ""}
     <button class="btn gold" id="verras">✦ Verras me, trek uit alles</button>
-    ${parkedCards.length ? `<div class="panel"><b>Op het zijspoor, eerst regelen</b>${parkedCards.map((c) =>
+    ${parkedCards.length ? `<div class="panel"><b>Geparkeerd: eerst iets regelen</b>${parkedCards.map((c) =>
       `<div class="log" data-parked="${c.nr}" style="margin-top:10px"><div class="dot" style="background:${STYLE[c.cat].kleur}22">${STYLE[c.cat].icoon}</div>
        <div><b>${esc(c.titel)}</b><div class="d">${esc(c.nodig)}</div></div><span class="delta">›</span></div>`).join("")}</div>` : ""}
     <div class="grid">${cats.map((c) => {
@@ -142,6 +144,7 @@ async function screenHome() {
         <span class="ic">${STYLE[c.id].icoon}</span><span class="cnt">${g}/${n.length}</span><b>${esc(c.naam)}</b><small>${esc(c.sub)}</small></button>`;
     }).join("")}</div>`);
   document.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => screenVragen(b.dataset.cat)));
+  bindBanners();
   $("#verras").onclick = () => screenVragen("ALL");
   if ($("#heb-code")) $("#heb-code").onclick = () => { tab = "meer"; screenBeheer(); };
   if ($("#check")) $("#check").onclick = screenCheck;
@@ -203,7 +206,7 @@ function showCard(c, { cat, skip, ctx = null, relaxed = false, fromParked = fals
       </div></div></div>
     ${relaxed ? `<div class="panel hint">Niets paste precies bij nu, dus deze kaart is ruimer gekozen.</div>` : ""}
     <div id="acts" style="visibility:hidden">
-      <button class="btn" id="start" style="background:${st.kleur}">Inchecken</button>
+      <button class="btn" id="start" style="background:${st.kleur}">Starten</button>
       ${fromParked ? `<button class="btn ghost" id="unpark">Haal uit geparkeerd</button>` :
       `<button class="btn ghost" id="park">Eerst iets regelen: parkeer</button><button class="btn ghost" id="next">Andere kaart</button>`}
       <button class="btn ghost" id="home">Terug</button></div>`, { title: ci.naam, sub: ci.sub, nav: false });
@@ -248,8 +251,8 @@ async function screenStart(it) {
       <div class="panel"><b>Hoe lang ga je hiermee bezig?</b>
         <div class="opts">${opties.map((d) => `<button data-d="${d}" class="${it.dagen === d ? "on" : ""}">${d === 1 ? "Vandaag" : d + " dagen"}</button>`).join("")}</div>
         ${it.dagen > 1 ? `<div class="hint" style="margin-top:8px">Je vult elke dag een tussenstand in. Na ${it.dagen} dagen rond je af.</div>` : ""}</div>
-      <div class="panel"><b>Instapgevoel: hoe voel je je nu?</b><div class="hint">1 = slecht, 10 = top.</div>${scoreButtons(null)}</div>
-      <button class="btn ghost" id="stop">Toch niet starten</button>`, { title: "Inchecken", sub: "stap 1 van 3 · startgevoel", nav: false });
+      <div class="panel"><b>Startgevoel: hoe voel je je nu?</b><div class="hint">1 = slecht, 10 = top.</div>${scoreButtons(null)}</div>
+      <button class="btn ghost" id="stop">Toch niet starten</button>`, { title: "Starten", sub: "stap 1 van 3 · startgevoel", nav: false });
     document.querySelectorAll("[data-d]").forEach((b) => (b.onclick = async () => { it.dagen = +b.dataset.d; await saveLopend(it); render(); }));
     document.querySelectorAll("[data-score]").forEach((b) => (b.onclick = () => eenmalig(async () => {
       it.voor = clampScore(b.dataset.score); it.stap = "bezig"; it.start = new Date().toISOString(); await saveLopend(it); screenLopend(it);
@@ -273,14 +276,14 @@ async function screenLopend(it) {
     <div class="panel" style="border-left:6px solid ${kl}"><div class="hint">${STYLE[c.cat].icoon} ${esc(catInfo(c.cat)?.naam || "")}</div>
       <b>${esc(c.titel)}</b><p style="margin:6px 0 0">${esc(c.opdracht)}</p></div>
     ${st.meerdaags ? `<div class="panel"><b>${st.afronden ? "Bijna op je bestemming" : `Dag ${st.dag} van ${st.totaal}`}</b><div style="margin-top:8px">${dagen}</div>
-      <div class="hint" style="margin-top:6px">Instapgevoel ${it.voor} · ${st.gedaanDagen} van ${st.totaal} dagen gedaan</div>
-      <button class="btn" id="tussen" style="background:${kl}">${st.vandaagIngevuld ? "Tussenstop van vandaag aanpassen" : "Tussenstop van vandaag invullen"}</button>
+      <div class="hint" style="margin-top:6px">Startgevoel ${it.voor} · ${st.gedaanDagen} van ${st.totaal} dagen gedaan</div>
+      <button class="btn" id="tussen" style="background:${kl}">${st.vandaagIngevuld ? "Tussenstand van vandaag aanpassen" : "Tussenstand van vandaag invullen"}</button>
       ${(it.checkins || []).length ? `<div style="margin-top:6px">${[...it.checkins].reverse().map((x) => `<div class="d" style="margin-top:6px">${fmtDate(x.datum)} · ${GEDAAN.find((g) => g[0] === x.gedaan)?.[1] || ""}${x.score ? ` · gevoel ${x.score}` : ""}${x.notitie ? ` · ${esc(x.notitie)}` : ""}</div>`).join("")}</div>` : ""}</div>`
-    : `<div class="panel"><b>Stap 2 van 3 · gedaan</b><div class="hint">Instapgevoel ${it.voor}. Doe de opdracht, leg vast wat je wilt en tik op Uitchecken.</div></div>`}
+    : `<div class="panel"><b>Stap 2 van 3 · gedaan</b><div class="hint">Startgevoel ${it.voor}. Doe de opdracht, leg vast wat je wilt en tik op Afronden.</div></div>`}
     <div class="panel"><b>Foto's</b><div class="thumbs">${(it.fotos || []).map((f) => `<img src="${blobUrl(f)}" alt="">`).join("")}</div>
       <label class="btn ghost" style="text-align:center">📷 Foto toevoegen<input id="foto" type="file" accept="image/*" capture="environment" hidden></label></div>
     <div class="panel"><b>Notities</b><textarea id="not" placeholder="Wat doe je, wat voel je, wat valt op?">${esc(it.notitie)}</textarea></div>
-    <button class="btn ${st.afronden ? "gold" : "ghost"}" id="klaar" ${st.afronden ? "" : `style="border-color:${kl}"`}>${st.meerdaags ? "Uitchecken" : "Uitchecken"}</button>
+    <button class="btn ${st.afronden ? "gold" : "ghost"}" id="klaar" ${st.afronden ? "" : `style="border-color:${kl}"`}>Afronden</button>
     <button class="btn ghost" id="home">Later verder</button>
     <button class="btn ghost" id="stop" style="color:#C62828">Stoppen zonder opslaan</button>`,
   { title: c.titel, sub: st.meerdaags ? `stap 2 van 3 · dag ${Math.min(st.dag, st.totaal)}/${st.totaal}` : "stap 2 van 3 · bezig", nav: false });
@@ -323,7 +326,7 @@ async function screenTussenstand(it) {
 // stap 3a: resultaat
 async function screenNa(it) {
   const c = await kaartVan(it); const st = lopendStatus(it);
-  shell(`<div class="panel"><b>Resultaat: hoe voel je je nu?</b><div class="hint">Instapgevoel was een ${it.voor}.${st.meerdaags ? ` ${st.gedaanDagen} van ${st.totaal} dagen gedaan.` : ""}</div>${scoreButtons(null)}</div>
+  shell(`<div class="panel"><b>Resultaat: hoe voel je je nu?</b><div class="hint">Startgevoel was een ${it.voor}.${st.meerdaags ? ` ${st.gedaanDagen} van ${st.totaal} dagen gedaan.` : ""}</div>${scoreButtons(null)}</div>
     <div class="panel"><b>Wat viel je op?</b><textarea id="not">${esc(it.notitie)}</textarea></div>
     <button class="btn ghost" id="terug">Terug naar de opdracht</button>`, { title: c.titel, sub: "stap 3 van 3 · resultaat", nav: false });
   $("#not").oninput = async () => { it.notitie = $("#not").value; await saveLopend(it); };
@@ -470,7 +473,7 @@ async function screenDagboek() {
 }
 
 const kaartRegel = (k) => `<div class="log" data-kaart="${k.soort}:${k.id}" style="margin-top:10px"><div class="dot" style="background:${(STYLE[k.cat]?.kleur || "#888")}22">${STYLE[k.cat]?.icoon || "✦"}</div>
-  <div><b>${esc(k.titel)}</b><div class="d">${k.soort === "af" ? `voor ${k.voor} → na ${k.na}${k.oordeel ? " · " + { top: "👍 top", oke: "👌 oké", niets: "👎 niets voor mij" }[k.oordeel] : ""}` : `bezig · instapgevoel ${k.voor}`}</div></div><span class="delta">›</span></div>`;
+  <div><b>${esc(k.titel)}</b><div class="d">${k.soort === "af" ? `voor ${k.voor} → na ${k.na}${k.oordeel ? " · " + { top: "👍 top", oke: "👌 oké", niets: "👎 niets voor mij" }[k.oordeel] : ""}` : `bezig · startgevoel ${k.voor}`}</div></div><span class="delta">›</span></div>`;
 const bindKaartRegels = (logs, lopend) => document.querySelectorAll("[data-kaart]").forEach((b) => (b.onclick = () => {
   const [soort, id] = b.dataset.kaart.split(":");
   if (soort === "af") screenLogDetail(logs.find((l) => String(l.id) === id)); else openLopend(lopend.find((x) => x.id === id));
@@ -563,10 +566,27 @@ async function screenInzicht() {
 }
 
 // ---------- meer ----------
+// ---------- uitleg en herinneringen ----------
+function screenUitleg() {
+  shell(UITLEG.map((s, i) => `<details class="panel"${i === 0 ? " open" : ""}><summary>${s.titel}</summary>${s.html}</details>`).join("") +
+    `<button class="btn gold" id="uitleg-ok">Begrepen</button>`, { title: "Uitleg", sub: "zo werkt het", nav: false });
+  $("#uitleg-ok").onclick = async () => { await kvSet("uitlegGezien", true); route(); };
+}
+async function bannersHtml() {
+  const [gezien, logs, laatste] = [await kvGet("uitlegGezien", false), await DB.all("logs"), await kvGet("laatsteBackup", null)];
+  return (gezien ? "" : `<div class="panel" style="border-left:6px solid var(--gold)"><b>Nieuw hier?</b><p class="hint" style="margin:6px 0">Lees in 2 minuten hoe het werkt.</p><button class="btn ghost" id="b-uitleg">Uitleg lezen</button></div>`)
+    + (backupNodig(logs.length, laatste) ? `<div class="panel" style="border-left:6px solid var(--gold)"><b>Tijd voor een back-up</b><p class="hint" style="margin:6px 0">${laatste ? "Je laatste back-up is meer dan een maand oud." : "Je hebt nog geen back-up."} Alles staat alleen op deze telefoon.</p><button class="btn ghost" id="b-backup">Back-up downloaden</button></div>` : "");
+}
+function bindBanners() {
+  if ($("#b-uitleg")) $("#b-uitleg").onclick = screenUitleg;
+  if ($("#b-backup")) $("#b-backup").onclick = async () => { await exportBackup(); route(); };
+}
+
 async function screenMeer() {
   const custom = (await DB.all("custom")).filter((c) => c.nr < 2000);
   shell(`
-    <button class="btn" id="beheer">⚙️ Beheer: profiel en deck</button>
+    <button class="btn" id="uitleg">📖 Uitleg: zo werkt Gelukspoor</button>
+    <button class="btn ghost" id="beheer">⚙️ Beheer: profiel en deck</button>
     <a class="btn ghost" style="text-align:center;text-decoration:none" href="vragenlijst.html">📝 Vragenlijst (opnieuw) doen</a>
     <div class="panel"><b>💛 Eigen kaart toevoegen</b>
       <label class="l">Titel</label><input type="text" id="t">
@@ -593,6 +613,7 @@ async function screenMeer() {
   document.querySelectorAll("[data-delc]").forEach((b) => (b.onclick = async () => { if (confirm("Verwijderen?")) { await DB.del("custom", +b.dataset.delc); route(); } }));
   $("#exp").onclick = exportBackup;
   $("#beheer").onclick = screenBeheer;
+  $("#uitleg").onclick = screenUitleg;
   $("#imp").onchange = (e) => importBackup(e.target.files[0]);
 }
 
@@ -607,6 +628,7 @@ async function exportBackup() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   a.download = `gelukspoor-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  await kvSet("laatsteBackup", new Date().toISOString());
 }
 async function importBackup(file) {
   try {
