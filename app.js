@@ -1,4 +1,5 @@
 import { taalKeuzeHtml, koppelTaalKeuze } from "./kern/i18n.js";
+import { hulpKnoppen, hulpTekst } from "./kern/hulp.js";
 import { esc, lokaalHtml } from "./kern/util.js";
 import { CATS, CARDS } from "./cards.js";
 import { maakKaart } from "./kern/kaart.js";
@@ -44,8 +45,7 @@ function tagLabel(t) {
 }
 const helpPanel = () => `<div class="panel" style="border-left:6px solid #C2185B"><b>Je hoeft het niet alleen te doen</b>
   <p class="hint" style="margin:6px 0">Denk je aan doodgaan of jezelf iets aandoen? Praat er vandaag over.</p>
-  <a class="btn" style="background:#C2185B;text-align:center;text-decoration:none" href="tel:113">Bel 113</a>
-  <a class="btn" style="background:#C2185B;text-align:center;text-decoration:none" href="tel:08000113">Bel 0800-0113 (gratis, 24/7)</a></div>`;
+  ${hulpKnoppen('class="btn" style="background:#C2185B;text-align:center;text-decoration:none"')}</div>`;
 
 // ---------- lopende opdrachten (meerdere tegelijk, ook meerdaags) ----------
 const getLopend = () => kvGet("lopend", []);
@@ -604,7 +604,7 @@ ${prof?.modus === "kort" ? `<a class="btn gold" style="text-align:center;text-de
       <button class="btn ghost" id="exp">⬇️ Back-up downloaden</button>
       <label class="btn ghost" style="text-align:center">⬆️ Back-up terugzetten<input id="imp" type="file" accept="application/json" hidden></label></div>
     <div class="panel"><b>Steun nodig?</b><p class="hint" style="margin:6px 0 0">Blijft het somber? Praat met je huisarts (POH-GGZ).
-      Donkere gedachten? Bel <a href="tel:113">113</a> of <a href="tel:08000113">0800-0113</a>, gratis en dag en nacht, of chat via <a href="https://www.113.nl" target="_blank" rel="noopener">113.nl</a>.</p></div>`,
+      Donkere gedachten? ${hulpTekst()}</p></div>`,
   { title: "Meer", sub: "eigen kaarten en back-up" });
   $("#add").onclick = async () => {
     const t = $("#t").value.trim(), o = $("#o").value.trim();

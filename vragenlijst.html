@@ -37,6 +37,7 @@ code{word-break:break-all;font-size:11px}
 import { VRAGEN, SECTIES, volgende, opschonen, voortgang, profiel, naarCode, isCrisis, optiesVan, isKort } from "./vragenlijst.js";
 import { kvSet } from "./store.js";
 import { lokaalHtml } from "./kern/util.js";
+import { hulpKnoppen } from "./kern/hulp.js";
 const KEY = "gs-vragenlijst";
 let st; try { st = JSON.parse(localStorage.getItem(KEY)) || null; } catch { st = null; }
 st ??= { a: {}, hist: [], start: false };
@@ -76,8 +77,7 @@ function antwoord(q, v) {
 function crisis() {
   $("#m").innerHTML = `<div class="panel alert"><h2>Dank je dat je dit eerlijk invult</h2>
     <p>Gedachten aan doodgaan of jezelf iets aandoen zijn zwaar om mee rond te lopen. Je hoeft dat niet alleen te doen. Praat er vandaag met iemand over.</p>
-    <a class="call" href="tel:113">Bel 113</a><a class="call" href="tel:08000113">Bel 0800-0113 (gratis, 24/7)</a>
-    <p class="hint">Of chat via <a href="https://www.113.nl" target="_blank" rel="noopener">113.nl</a>. Bij direct gevaar: 112. Je huisarts kan je ook verder helpen.</p></div>
+    ${hulpKnoppen()}</div>
     <button class="btn" id="v">Verder met de vragenlijst</button>`;
   $("#v").onclick = render;
 }
@@ -118,7 +118,7 @@ function resultaat() {
   const p = profiel(st.a), s = p.samenvatting, code = naarCode(p);
   $("#m").innerHTML = `
     ${p.vlaggen.crisis || p.vlaggen.huisarts ? `<div class="panel alert"><b>Belangrijk</b><p>${esc(s.advies)}</p>
-      ${p.vlaggen.crisis ? `<a class="call" href="tel:113">Bel 113</a>` : ""}</div>` : ""}
+      ${p.vlaggen.crisis ? hulpKnoppen() : ""}</div>` : ""}
     <div class="panel"><b>Situatie</b><p>${esc(s.situatie || "-")}</p><b>Gevoel</b><p>${esc(s.gevoel)}</p>
       <b>Behoefte</b><p>${esc(s.behoefte)}</p><b>Doel</b><p>${esc(s.doel)}</p><b>Stijl</b><p>${esc(s.stijl)}</p>
       ${!p.vlaggen.huisarts ? `<p class="hint">${esc(s.advies)}</p>` : ""}</div>
