@@ -1,3 +1,4 @@
+import { taalKeuzeHtml, koppelTaalKeuze } from "./kern/i18n.js";
 import { esc, lokaalHtml } from "./kern/util.js";
 import { CATS, CARDS } from "./cards.js";
 import { maakKaart } from "./kern/kaart.js";
@@ -585,6 +586,7 @@ async function screenMeer() {
   const prof = await getProfiel();
   const custom = (await DB.all("custom")).filter((c) => c.nr < 2000);
   shell(`
+    <div class="panel" style="display:flex;justify-content:space-between;align-items:center"><b>🌐 Taal</b>${taalKeuzeHtml()}</div>
     <button class="btn" id="uitleg">📖 Uitleg: zo werkt Gelukspoor</button>
     <button class="btn ghost" id="beheer">⚙️ Beheer: profiel en deck</button>
 ${prof?.modus === "kort" ? `<a class="btn gold" style="text-align:center;text-decoration:none" href="vragenlijst.html?aanvullen">⚡ Snelle vragenlijst aanvullen tot volledig</a>` : ""}
@@ -614,7 +616,7 @@ ${prof?.modus === "kort" ? `<a class="btn gold" style="text-align:center;text-de
   document.querySelectorAll("[data-delc]").forEach((b) => (b.onclick = async () => { if (confirm("Verwijderen?")) { await DB.del("custom", +b.dataset.delc); route(); } }));
   $("#exp").onclick = exportBackup;
   $("#beheer").onclick = screenBeheer;
-  $("#uitleg").onclick = screenUitleg;
+  koppelTaalKeuze(); $("#uitleg").onclick = screenUitleg;
   $("#imp").onchange = (e) => importBackup(e.target.files[0]);
 }
 
