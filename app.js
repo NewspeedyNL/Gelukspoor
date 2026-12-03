@@ -2,6 +2,7 @@ import { CATS, CARDS } from "./cards.js";
 import { bouwDeck, verwerkFeedback, REDENEN, opbouwActief } from "./engine.js";
 import { DB, kvGet, kvSet } from "./store.js";
 import { vanCode } from "./vragenlijst.js";
+import { SMILEYS, STEMKLEUR, smiley, stemmingen, stemmingsEffect, stemmingsFactoren, kaartenOpDag, maandKalender, weekTerugblik, topFlop, weekId, MIN_DAGEN } from "./dagboek.js";
 import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup, dagenVan, lopendStatus, isoDag, telbaar } from "./logic.js";
 
 
@@ -28,7 +29,9 @@ async function resizePhoto(file, max = 1600) {
 const getProfiel = () => kvGet("profiel", null);
 const getLearned = () => kvGet("learned", {});
 const getMetingen = () => kvGet("metingen", []);
-async function getDeck() { return bouwDeck(await allCards(), await getProfiel(), await getLearned(), await getMetingen()); }
+const getStem = async () => stemmingen(await DB.all("dagboek"));
+const getEffect = async () => stemmingsEffect(await getStem(), await DB.all("logs"));
+async function getDeck() { return bouwDeck(await allCards(), await getProfiel(), await getLearned(), await getMetingen(), stemmingsFactoren(await getEffect())); }
 const dagenSinds = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 864e5 : Infinity);
 const ZIN = { r: "rust", a: "bewegen", s: "mensen", m: "maken", v: "spanning" };
 function tagLabel(t) {
@@ -76,7 +79,7 @@ function shell(html, { title = "Gelukspoor", sub = "volg het spoor naar wat jou 
   <header class="top"><span class="spark" style="top:14px;right:40px">✦</span><span class="spark" style="top:44px;right:90px;font-size:8px">✦</span>
     <h1>${esc(title)}</h1><p>${esc(sub)}</p></header>
   <main class="fade">${html}</main>
-  ${nav ? `<nav class="bottom">${[["kaarten", "🃏", "Kaarten"], ["logboek", "📔", "Logboek"], ["inzicht", "📈", "Inzicht"], ["meer", "⋯", "Meer"]]
+  ${nav ? `<nav class="bottom">${[["kaarten", "🃏", "Kaarten"], ["dagboek", "📔", "Dagboek"], ["inzicht", "📈", "Inzicht"], ["meer", "⋯", "Meer"]]
     .map(([k, i, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}"><span>${i}</span>${l}</button>`).join("")}</nav>` : ""}`;
   document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; route(); }));
 }
@@ -85,7 +88,7 @@ const scoreButtons = (sel) => `<div class="scores">${Array.from({ length: 10 }, 
   .map((n) => `<button data-score="${n}" class="${sel === n ? "on" : ""}">${n}</button>`).join("")}</div>`;
 
 async function route() {
-  ({ kaarten: screenHome, logboek: screenLogboek, inzicht: screenInzicht, meer: screenMeer })[tab]();
+  ({ kaarten: screenHome, dagboek: screenDagboek, logboek: screenLogboek, inzicht: screenInzicht, meer: screenMeer })[tab]();
 }
 
 // ---------- home ----------
@@ -107,7 +110,14 @@ async function screenHome() {
       <a class="btn ghost" style="text-align:center;text-decoration:none" href="vragenlijst.html">Vragenlijst opnieuw</a></div>`
     : dagenSinds(lastCheck) > 14 ? `<div class="panel"><b>1-minuut check</b><p class="hint">5 korte vragen over de afgelopen 2 weken. Zo zie je of het beter gaat.</p>
       <button class="btn ghost" id="check">Doe de check</button></div>` : "";
-  shell(`${prof?.vlaggen?.crisis ? helpPanel() : ""}${banner}
+  const vandaag = isoDag(new Date()), dagVandaag = await DB.get("dagboek", vandaag);
+  const stemPanel = !dagVandaag?.stemming && new Date().getHours() >= 17 ? `<div class="panel"><b>Hoe was je dag?</b>${smileyRow(null)}
+      <div class="hint">Eén tik. Meer schrijven kan in je dagboek.</div></div>` : "";
+  const wd = new Date().getDay(), wid = weekId(new Date(Date.now() - (wd === 1 ? 864e5 : 0)));
+  const weekPanel = (wd === 0 || wd === 1) && (await kvGet("week-gezien", "")) !== wid && logs.length
+    ? `<div class="panel" style="border-left:6px solid var(--gold)"><b>Je week in een oogopslag</b><p class="hint" style="margin:6px 0">Kijk terug op je stemming en kaarten van deze week.</p>
+      <button class="btn ghost" id="week">Bekijk terugblik</button></div>` : "";
+  shell(`${prof?.vlaggen?.crisis ? helpPanel() : ""}${banner}${stemPanel}${weekPanel}
     <div class="panel"><b>${p.gedaan}</b> van ${p.totaal} kaarten beleefd
       <div class="bar"><i style="width:${(100 * p.gedaan) / p.totaal}%"></i></div>
       <div class="hint" style="margin-top:8px">${wk >= 3 ? `Mooi gemixt: ${wk} categorieën deze week.` : `Deze week ${wk} van de 3 categorieën. Een mix werkt het best.`}</div></div>
@@ -134,6 +144,8 @@ async function screenHome() {
   $("#verras").onclick = () => screenVragen("ALL");
   if ($("#heb-code")) $("#heb-code").onclick = () => { tab = "meer"; screenBeheer(); };
   if ($("#check")) $("#check").onclick = screenCheck;
+  bindSmileys(async (v) => { await bewaarDag({ ...(dagVandaag || { dag: vandaag, notitie: "", fotos: [] }), stemming: v }); screenHome(); });
+  if ($("#week")) $("#week").onclick = async () => { await kvSet("week-gezien", wid); tab = "inzicht"; route(); };
   document.querySelectorAll("[data-lopend]").forEach((b) => (b.onclick = () => openLopend(lopend.find((x) => x.id === b.dataset.lopend))));
   document.querySelectorAll("[data-parked]").forEach((b) => (b.onclick = async () => {
     const c = alle.find((k) => k.nr === +b.dataset.parked); if (c) showCard(c, { cat: c.cat, fromParked: true, skip: [] });
@@ -325,7 +337,7 @@ async function screenFeedback(it) {
   const fb = { oordeel: null, redenen: new Set() };
   shell(`<div class="panel"><b>Was dit iets voor jou?</b>
       <div class="opts" id="oordeel">${[["top", "👍 Top"], ["oke", "👌 Oké"], ["niets", "👎 Niets voor mij"]].map(([v, l]) => `<button data-o="${v}">${l}</button>`).join("")}</div></div>
-    <div class="panel"><b>Waarom?</b><div class="hint">Kies wat klopt. Hiermee passen de volgende kaarten zich aan.</div>
+    <div class="panel"><b>Waarom?</b><div class="hint">Kies wat klopt. Deze feedback gebruikt de app om je kaarten en profiel aan te passen. Je dagboek blijft privé.</div>
       <div class="opts">${REDENEN.map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div>
       <textarea id="waarom" placeholder="Of in je eigen woorden: dit is niets voor mij, want…" style="margin-top:10px"></textarea></div>
     <button class="btn gold" id="opslaan">Opslaan</button><button class="btn ghost" id="terug">Terug</button>`, { title: c.titel, sub: `voor ${it.voor} → na ${it.na}`, nav: false });
@@ -347,6 +359,7 @@ async function screenFeedback(it) {
     const { learned, wijzigingen } = verwerkFeedback(await getLearned(), c, { voor: it.voor, na: it.na, oordeel: fb.oordeel, redenen: [...fb.redenen], tekst }, cards);
     await kvSet("learned", learned); await delLopend(it.id);
     const d = it.na - it.voor;
+    const dagNu = await DB.get("dagboek", isoDag(new Date()));
     const omhoog = wijzigingen.filter((w) => w.naar > w.van), omlaag = wijzigingen.filter((w) => w.naar < w.van);
     shell(`<div class="center"><div style="font-size:46px">${d > 0 ? "🌟" : d === 0 ? "🌤️" : "🌧️"}</div>
       <div class="big ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${d}</div>
@@ -357,7 +370,10 @@ async function screenFeedback(it) {
         ${omlaag.length ? `<p class="d">${omlaag.length} vergelijkbare kaart(en) lager gezet: ${omlaag.slice(0, 5).map((w) => esc(w.titel)).join(", ")}${omlaag.length > 5 ? "…" : ""}</p>` : ""}
         ${omhoog.length ? `<p class="d">${omhoog.length} vergelijkbare kaart(en) vaker: ${omhoog.slice(0, 5).map((w) => esc(w.titel)).join(", ")}${omhoog.length > 5 ? "…" : ""}</p>` : ""}
         ${fb.redenen.size ? `<p class="d">Meegenomen: ${[...fb.redenen].map((r) => REDENEN.find((x) => x[0] === r)[1].toLowerCase()).join(", ")}.</p>` : ""}</div>` : ""}
+      ${dagNu?.stemming ? "" : `<div class="panel"><b>En hoe is je dag tot nu toe?</b>${smileyRow(null)}<div class="hint">Komt in je dagboek, bij deze kaart.</div></div>`}
       <button class="btn gold" id="ok">Opgeslagen in je logboek</button>`, { title: "Uitgecheckt", sub: c.titel, nav: false });
+    bindSmileys(async (v) => { await bewaarDag({ dag: isoDag(new Date()), notitie: "", fotos: [], ...(dagNu || {}), stemming: v });
+      document.querySelectorAll("[data-smiley]").forEach((x) => x.classList.toggle("on", +x.dataset.smiley === v)); });
     $("#ok").onclick = () => { tab = "kaarten"; route(); };
   });
 }
@@ -388,6 +404,75 @@ function screenCheck() {
   stap();
 }
 
+// ---------- dagboek (privé; de engine ziet alleen het stemmingsgetal) ----------
+const smileyRow = (sel) => `<div class="smileys">${SMILEYS.map(([v, e, l]) => `<button data-smiley="${v}" class="${sel === v ? "on" : ""}" aria-label="${l}"><span>${e}</span><small>${l}</small></button>`).join("")}</div>`;
+const bindSmileys = (fn) => document.querySelectorAll("[data-smiley]").forEach((b) => (b.onclick = () => eenmalig(() => fn(+b.dataset.smiley))));
+const bewaarDag = (d) => (d.stemming || d.notitie?.trim() || d.fotos?.length ? DB.put("dagboek", d) : DB.del("dagboek", d.dag));
+const fmtDag = (dag) => new Date(dag + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
+const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
+let kalMaand = null;
+
+async function screenDagboek() {
+  const nu = new Date(); kalMaand ??= { j: nu.getFullYear(), m: nu.getMonth() };
+  const [alle, logs, lopend] = [await DB.all("dagboek"), await DB.all("logs"), await getLopend()];
+  const stem = stemmingen(alle), vandaag = isoDag(nu);
+  const weken = maandKalender(kalMaand.j, kalMaand.m, stem);
+  const kaartDag = new Set(logs.map((l) => isoDag(l.datum)));
+  const recent = [...alle].sort((a, b) => b.dag.localeCompare(a.dag)).slice(0, 7);
+  const kVandaag = kaartenOpDag(vandaag, logs, lopend);
+  shell(`<div class="panel"><b>Vandaag · ${fmtDag(vandaag)}</b>${smileyRow(stem[vandaag] ?? null)}
+      ${kVandaag.map(kaartRegel).join("")}
+      <button class="btn ghost" id="vandaag">✏️ Notitie of foto toevoegen</button></div>
+    <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center">
+        <button class="btn ghost small" id="vorige">‹</button><b>${MAANDEN[kalMaand.m]} ${kalMaand.j}</b><button class="btn ghost small" id="volgende">›</button></div>
+      <div class="kal"><span>ma</span><span>di</span><span>wo</span><span>do</span><span>vr</span><span>za</span><span>zo</span>
+        ${weken.flat().map((c) => !c ? "<i></i>" : `<button data-dag="${c.dag}" class="${c.dag === vandaag ? "nu" : ""}" style="${c.stemming ? `background:${STEMKLEUR[c.stemming]};color:#fff` : ""}" ${c.dag > vandaag ? "disabled" : ""}>
+          ${c.stemming ? smiley(c.stemming) : c.d}${kaartDag.has(c.dag) ? "<em>•</em>" : ""}</button>`).join("")}</div>
+      <div class="hint" style="margin-top:8px">• = kaart afgerond. Tik een dag om terug te kijken of aan te vullen.</div></div>
+    ${recent.length ? `<div class="panel"><b>Laatste dagen</b>${recent.map((d) => `<div class="log" data-dag="${d.dag}" style="margin-top:10px">
+      <div class="dot" style="background:${d.stemming ? STEMKLEUR[d.stemming] + "33" : "#eee"}">${smiley(d.stemming) || "✎"}</div>
+      <div><b>${fmtDag(d.dag)}</b><div class="d">${esc((d.notitie || "").slice(0, 70))}${(d.notitie || "").length > 70 ? "…" : ""}${d.fotos?.length ? ` 📷 ${d.fotos.length}` : ""}</div></div></div>`).join("")}</div>` : ""}
+    <button class="btn ghost" id="logboek">🃏 Alle beleefde kaarten (${logs.length})</button>
+    <div class="hint center">🔒 Je dagboek staat alleen op deze telefoon. De app gebruikt alleen je smiley om kaarten te kiezen, nooit je notities.</div>`,
+  { title: "Dagboek", sub: "hoe gaat het met je" });
+  bindSmileys(async (v) => { const d = (await DB.get("dagboek", vandaag)) || { dag: vandaag, notitie: "", fotos: [] }; await bewaarDag({ ...d, stemming: v }); screenDagboek(); });
+  $("#vandaag").onclick = () => screenDag(vandaag);
+  $("#logboek").onclick = () => { tab = "logboek"; route(); };
+  const schuif = (n) => { const d = new Date(kalMaand.j, kalMaand.m + n, 1); kalMaand = { j: d.getFullYear(), m: d.getMonth() }; screenDagboek(); };
+  $("#vorige").onclick = () => schuif(-1); $("#volgende").onclick = () => schuif(1);
+  document.querySelectorAll("[data-dag]").forEach((b) => (b.onclick = () => screenDag(b.dataset.dag)));
+  bindKaartRegels(logs, lopend);
+}
+
+const kaartRegel = (k) => `<div class="log" data-kaart="${k.soort}:${k.id}" style="margin-top:10px"><div class="dot" style="background:${(STYLE[k.cat]?.kleur || "#888")}22">${STYLE[k.cat]?.icoon || "✦"}</div>
+  <div><b>${esc(k.titel)}</b><div class="d">${k.soort === "af" ? `voor ${k.voor} → na ${k.na}${k.oordeel ? " · " + { top: "👍 top", oke: "👌 oké", niets: "👎 niets voor mij" }[k.oordeel] : ""}` : `bezig · instapgevoel ${k.voor}`}</div></div><span class="delta">›</span></div>`;
+const bindKaartRegels = (logs, lopend) => document.querySelectorAll("[data-kaart]").forEach((b) => (b.onclick = () => {
+  const [soort, id] = b.dataset.kaart.split(":");
+  if (soort === "af") screenLogDetail(logs.find((l) => String(l.id) === id)); else openLopend(lopend.find((x) => x.id === id));
+}));
+
+async function screenDag(dag) {
+  const [logs, lopend] = [await DB.all("logs"), await getLopend()];
+  const d = (await DB.get("dagboek", dag)) || { dag, stemming: null, notitie: "", fotos: [] };
+  const kaarten = kaartenOpDag(dag, logs, lopend);
+  shell(`<div class="panel"><b>Hoe was je dag?</b>${smileyRow(d.stemming)}</div>
+    ${kaarten.length ? `<div class="panel"><b>Kaarten deze dag</b>${kaarten.map(kaartRegel).join("")}</div>` : ""}
+    <div class="panel"><b>Dagboek</b> <span class="hint">🔒 alleen voor jou</span><textarea id="dn" placeholder="Wat gebeurde er, wat voelde je, waar ben je dankbaar voor?">${esc(d.notitie)}</textarea>
+      <div class="thumbs">${(d.fotos || []).map((f, i) => `<img src="${blobUrl(f)}" data-fdel="${i}" alt="">`).join("")}</div>
+      <label class="btn ghost" style="text-align:center">📷 Foto toevoegen<input id="df" type="file" accept="image/*" hidden></label></div>
+    <button class="btn gold" id="klaar">Klaar</button>
+    ${d.stemming || d.notitie || d.fotos?.length ? `<button class="btn ghost" id="wis" style="color:#C62828">Dag wissen</button>` : ""}`,
+  { title: fmtDag(dag), sub: "dagboek", nav: false });
+  let t; const save = async () => { d.notitie = $("#dn").value; await bewaarDag(d); };
+  $("#dn").oninput = () => { clearTimeout(t); t = setTimeout(save, 400); };
+  bindSmileys(async (v) => { d.notitie = $("#dn").value; d.stemming = d.stemming === v ? null : v; await bewaarDag(d); screenDag(dag); });
+  $("#df").onchange = async (e) => { d.notitie = $("#dn").value; for (const f of e.target.files) (d.fotos ||= []).push(await resizePhoto(f)); await bewaarDag(d); screenDag(dag); };
+  document.querySelectorAll("[data-fdel]").forEach((im) => (im.onclick = async () => { if (confirm("Foto verwijderen?")) { d.notitie = $("#dn").value; d.fotos.splice(+im.dataset.fdel, 1); await bewaarDag(d); screenDag(dag); } }));
+  $("#klaar").onclick = async () => { clearTimeout(t); await save(); tab = "dagboek"; route(); };
+  if ($("#wis")) $("#wis").onclick = async () => { if (confirm("Alles van deze dag wissen? Je kaarten blijven in het logboek.")) { await DB.del("dagboek", dag); tab = "dagboek"; route(); } };
+  bindKaartRegels(logs, lopend);
+}
+
 // ---------- logboek ----------
 async function screenLogboek() {
   const logs = (await DB.all("logs")).sort((x, y) => y.datum.localeCompare(x.datum));
@@ -398,6 +483,7 @@ async function screenLogboek() {
       <span class="delta ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${d}</span></div>`;
   }).join("") : `<div class="panel hint">Nog leeg. Je eerste kaart wacht op het tabblad Kaarten.</div>`,
   { title: "Logboek", sub: `${logs.length} kaarten beleefd` });
+
   document.querySelectorAll("[data-log]").forEach((b) => (b.onclick = () => screenLogDetail(logs.find((l) => l.id === +b.dataset.log))));
 }
 
@@ -424,7 +510,20 @@ async function screenInzicht() {
   const trend = [prof && { datum: prof.datum, who5: prof.scores.who5 }, ...met].filter(Boolean).sort((a, b) => a.datum.localeCompare(b.datum));
   const trendHtml = trend.length ? `<div class="panel"><b>Welzijn (WHO-5) door de tijd</b>${trend.map((t) => `<div style="margin-top:8px;font-size:14px">${fmtDate(t.datum)} <b style="float:right">${t.who5}</b>
     <div class="bar"><i style="width:${t.who5}%;background:${t.who5 <= 28 ? "#C62828" : t.who5 < 50 ? "#D99A00" : "#2E7D32"}"></i></div></div>`).join("")}</div>` : "";
-  shell(`${trendHtml}
+  const eff = await getEffect(), stem = await getStem(); const tf = topFlop(eff); const wk = weekTerugblik(stem, logs);
+  const effCats = Object.entries(eff.perCat).sort((a, b) => b[1].effect - a[1].effect);
+  const pm = (x) => (x > 0 ? "+" : "") + x;
+  const kaartLijst = (l) => l.map((k) => `<div class="d" style="margin-top:6px">${STYLE[k.cat]?.icoon || "✦"} ${esc(k.titel)} <b style="float:right" class="${k.score > 0 ? "up" : "down"}">${k.niets ? "👎" : pm(k.score)}</b></div>`).join("");
+  shell(`<div class="panel"><b>Afgelopen week</b>
+      ${wk.ingevuld ? `<p style="margin:6px 0">Gemiddelde stemming <b>${smiley(Math.round(wk.gemiddeld))} ${wk.gemiddeld}</b>${wk.vorige != null ? ` <span class="hint">(vorige week ${wk.vorige})</span>` : ""}</p>` : `<p class="hint">Vul je dagboek in om je week te zien.</p>`}
+      <p class="d">${wk.kaarten} kaart${wk.kaarten === 1 ? "" : "en"} uit ${wk.cats} categorie${wk.cats === 1 ? "" : "ën"}${wk.besteDag ? ` · beste dag: ${fmtDag(wk.besteDag)}` : ""}</p>
+      ${wk.besteKaart ? `<p class="d">Meeste effect: ${esc(wk.besteKaart.titel)} (${pm(wk.besteKaart.delta)})</p>` : ""}</div>
+    ${eff.dagen ? `<div class="panel"><b>Effect op je dagstemming</b><div class="hint">Stemming op kaartdagen vergeleken met je gewone dag (${eff.basis}).${eff.dagen < MIN_DAGEN ? ` Na ${MIN_DAGEN} dagen dagboek gaat de app dit meenemen bij het kiezen.` : " De app neemt dit mee bij het kiezen."}</div>
+      ${effCats.map(([c, v]) => `<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:14px"><span>${STYLE[c].icoon} ${esc(catInfo(c).naam)} <span class="hint">(${v.n}x)</span></span>
+        <b class="${v.effect > 0 ? "up" : v.effect < 0 ? "down" : ""}">${pm(v.effect)}</b></div>`).join("") || `<p class="hint">Nog geen kaartdagen met een smiley.</p>`}</div>` : ""}
+    ${tf.top.length || tf.flop.length ? `<div class="panel">${tf.top.length ? `<b>Top-kaarten</b>${kaartLijst(tf.top)}` : ""}
+      ${tf.flop.length ? `<p style="margin:12px 0 0"><b>Werkte minder</b></p>${kaartLijst(tf.flop)}` : ""}</div>` : ""}
+    ${trendHtml}
     ${logs.length < 8 ? `<div class="panel hint">Na een kaart of 8 tot 10 wordt dit betrouwbaar. Blijf mixen.</div>` : ""}
     ${top.length ? `<div class="panel"><b>Hier word jij blij van</b>${top.map((s) => `<p style="margin:8px 0 0">${STYLE[s.cat].icoon} ${esc(catInfo(s.cat).naam)}: gemiddeld <b class="up">+${s.avgDelta}</b></p>`).join("")}
       <div class="hint" style="margin-top:8px">Doe hier meer van.</div></div>` : ""}
@@ -476,7 +575,8 @@ async function exportBackup() {
   for (const l of logs) l.fotos = await Promise.all((l.fotos || []).map(toDataUrl));
   const data = { app: "gelukspoor", versie: 1, datum: new Date().toISOString(), logs, custom: await DB.all("custom"), parked: await kvGet("parked", []),
     profiel: await getProfiel(), learned: await getLearned(), metingen: await getMetingen(), profielen: await kvGet("profielen", []),
-    lopend: await Promise.all((await getLopend()).map(async (it) => ({ ...it, fotos: await Promise.all((it.fotos || []).map(toDataUrl)) }))) };
+    lopend: await Promise.all((await getLopend()).map(async (it) => ({ ...it, fotos: await Promise.all((it.fotos || []).map(toDataUrl)) }))),
+    dagboek: await Promise.all((await DB.all("dagboek")).map(async (d) => ({ ...d, fotos: await Promise.all((d.fotos || []).map(toDataUrl)) }))) };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   a.download = `gelukspoor-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
@@ -491,6 +591,7 @@ async function importBackup(file) {
     for (const c of data.custom) await DB.put("custom", c);
     await kvSet("parked", data.parked || []);
     for (const k of ["profiel", "learned", "metingen", "profielen"]) if (data[k] != null) await kvSet(k, data[k]);
+    if (Array.isArray(data.dagboek)) { await DB.clear("dagboek"); for (const d of data.dagboek) await DB.put("dagboek", { ...d, fotos: await Promise.all((d.fotos || []).map((u) => fetch(u).then((r) => r.blob()))) }); }
     if (Array.isArray(data.lopend)) await kvSet("lopend", await Promise.all(data.lopend.map(async (it) => ({ ...it, fotos: await Promise.all((it.fotos || []).map((u) => fetch(u).then((r) => r.blob()))) }))));
     alert("Back-up teruggezet."); route();
   } catch (e) { alert("Terugzetten mislukt: " + e.message); }
