@@ -42,7 +42,7 @@ npm test          # unit tests (Node 22), draaien ook op GitHub Actions
 python3 gen_cards.py   # na wijzigingen in lp_data.py / lp_extra.py
 ```
 
-Verhoog na elke wijziging `CACHE` in `sw.js` (`gelukspoor-v6`, …), zodat geïnstalleerde apps de update ophalen.
+Na elke wijziging: `npm run versie` (cache-naam = hash van de bestanden, zie Onderhoud).
 
 ## Hosting
 GitHub Pages vanaf `main` / `(root)`, met het eigen domein uit `CNAME` (gelukspoor.nl). De DNS staat bij TransIP: 4× A en 4× AAAA naar GitHub Pages, en `www`, `vonk` en `slaap` als CNAME naar `newspeedynl.github.io.`
