@@ -7,8 +7,8 @@
 <title>Gelukspoor</title>
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
 :root{--ink:#2B2A33;--grey:#6B6875;--bg:#F6F4EF;--card:#fff;--navy:#2A3560;--gold:#D99A00;--r:18px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -17,6 +17,8 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui
 header.top{background:linear-gradient(120deg,var(--navy),#7a5a2a 70%,var(--gold));color:#fff;padding:calc(18px + env(safe-area-inset-top)) 20px 26px;border-radius:0 0 28px 28px;position:relative;overflow:hidden}
 header.top h1{margin:0;font:700 30px/1.1 Georgia,serif;font-style:italic}
 header.top p{margin:6px 0 0;opacity:.85;font-size:14px}
+.hlogo{position:absolute;right:18px;top:calc(16px + env(safe-area-inset-top));width:46px;height:46px;border-radius:13px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+header.top h1,header.top p{padding-right:60px}
 .spark{position:absolute;color:#FFE7A3;opacity:.8;font-size:12px}
 main{padding:16px 16px calc(90px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
 .btn{display:block;width:100%;border:0;border-radius:14px;padding:15px 18px;font:600 16px system-ui;cursor:pointer;margin:8px 0;color:#fff;background:var(--navy)}
@@ -72,6 +74,11 @@ label.l{display:block;font-weight:600;font-size:13px;margin:12px 0 4px;color:var
 .kal button.nu{outline:2px solid var(--navy)}.kal button:disabled{opacity:.35}
 .kal button em{position:absolute;bottom:1px;right:4px;font-style:normal;font-size:14px;color:var(--navy)}
 .fade{animation:fade .35s ease}@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+details.panel>summary{cursor:pointer;list-style:none;font-weight:700}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::after{content:"+";float:right;color:var(--grey)}
+details.panel[open]>summary::after{content:"–"}
+details.panel ul,details.panel ol{padding-left:20px;margin:8px 0}details.panel li{margin:4px 0}
 </style>
 </head>
 <body>

@@ -1,41 +1,54 @@
-# Gelukspoor ✦
+<p align="center"><img src="icons/icon-192.png" width="96" alt="Gelukspoor-logo"></p>
 
-Kleine stappen terug naar wat je blij maakt. Eerst een vragenlijst, daarna een persoonlijk deck van bijna 300 opdrachtkaarten in 15 categorieën (bijna allemaal dezelfde dag af te ronden) dat van je feedback leert.
+# Gelukspoor
 
-Live: **https://gelukspoor.nl** (vanaf GitHub Pages). Zusterapps: [Vonk](https://vonk.gelukspoor.nl) en [Slaap](https://slaap.gelukspoor.nl).
+Kleine stappen naar wat jou blij maakt. Een korte vragenlijst, daarna een persoonlijk deck van bijna 300 opdrachtkaarten in 15 categorieën dat leert van wat jij ervan vindt.
 
-## Opbouw van de site
-| Pagina | Wat |
-|---|---|
-| `index.html` | Landingspagina: uitleg, starten, installeren, privacy |
-| `vragenlijst.html` | Adaptieve vragenlijst (±15 min). Het profiel wordt direct in de app-database gezet |
-| `app.html` | De PWA (kaarten, logboek, inzicht, beheer) |
-| `privacy.html` | Privacyverklaring |
+**Live: https://gelukspoor.nl** · Familie: [Vonk](https://github.com/NewspeedyNL/vonk) (voor stellen) en [Slaap](https://github.com/NewspeedyNL/slaap) (voor het slapengaan)
 
-**Geen server, geen accounts.** Alles staat in IndexedDB op het apparaat (`store.js`, database `gelukspoor`). De vragenlijst en de app draaien op hetzelfde domein en delen dus dezelfde database. Op iOS hebben apps op het beginscherm eigen opslag, los van Safari. Daarom vraagt de landingspagina iOS-gebruikers om eerst te installeren. Als terugvaloptie is er de profielcode (`GS-PROFIEL-1:…`).
+## Wat de app doet
+- **Vragenlijst** (±15 min, adaptief): situatie, welzijn en behoeften. Er zitten erkende lijsten in: WHO-5, PHQ-2→9, GAD-2→7, SWLS, De Jong Gierveld-6, TIPI en AUDIT-C.
+- **Persoonlijk deck**: het profiel bepaalt het gewicht van elke kaart. Mee wegen: situatie, wat iemand nooit wil, behoeften, eenzaamheid, persoonlijkheid, interesses, doelen en budget.
+- **Kaart voor nu**: na 6 snelle vragen (tijd, energie, zin, binnen of buiten, wie erbij is, budget) kiest de app een passende kaart. Je kunt een andere kaart vragen of een kaart parkeren als je eerst iets moet regelen.
+- **Doen**: je geeft een startgevoel, voegt foto's en notities toe en geeft een cijfer na afloop. Opdrachten van meerdere dagen krijgen een tussenstand per dag.
+- **Leren**: het oordeel top, oké of niets voor mij, met redenen, past de kaart en vergelijkbare kaarten aan (Jaccard ≥ 0,4).
+- **Opvolging**: elke 14 dagen een check van 1 minuut (WHO-5). Bij laag welzijn staat de opbouwmodus aan, met kleine kaarten. Na 60 dagen volgt het voorstel om de vragenlijst opnieuw te doen.
+- **Veiligheid**: geeft iemand op PHQ-9 vraag 9 een antwoord hoger dan 0, dan toont de app een crisisscherm met 113.
+- **Dagboek**: elke dag een stemming (5 smileys), gekoppeld aan de kaarten van die dag, met een weekterugblik. Na minstens 7 dagen kan de app een profielaanpassing per categorie voorstellen; jij beslist.
+- **Profielcode**: altijd opnieuw te kopiëren via Meer → Beheer.
+- **In de app**: uitleg (Meer → Uitleg), eigen kaarten, back-up en herinnering, inzicht per categorie.
+
+## Privacy
+Geen server, geen accounts, geen tracking. Alles staat in IndexedDB op het apparaat (database `gelukspoor`), ook foto's. De back-up is een JSON-bestand. Op iOS hebben apps op het beginscherm eigen opslag, los van Safari. Daarom vraagt de landingspagina iOS-gebruikers eerst te installeren. Als terugvaloptie is er de profielcode (`GS-PROFIEL-1:…`).
 
 ## Code
-- `cards.js`: kaartdata, gegenereerd met `python3 gen_cards.py` uit `lp_data.py`
-- `vragenlijst.js`: vragen, scoring (WHO-5, PHQ-2→9, GAD-2→7, SWLS, De Jong Gierveld-6, TIPI, AUDIT-C) en profiel
-- `engine.js`: profiel → deckgewichten, leren van feedback
-- `logic.js`: kaart kiezen voor het moment, statistiek, meerdaagse opdrachten
-- `store.js`: IndexedDB
-- `app.js`: UI
-- `npm test`: unit tests (Node 22, geen dependencies). Ze draaien automatisch op GitHub Actions.
+Geen build-stap en geen dependencies: vanilla JS-modules.
 
-Na elke wijziging verhoog je `CACHE` in `sw.js` (`gelukspoor-v2`, …), zodat geïnstalleerde apps de update ophalen.
+| Bestand | Wat |
+|---|---|
+| `index.html` | landingspagina: uitleg, starten, installeren, familie, privacy |
+| `vragenlijst.html` / `vragenlijst.js` | adaptieve vragenlijst, scoring, profiel |
+| `app.html` / `app.js` | de PWA: kaarten, logboek, inzicht, meer |
+| `cards.js` | kaartdata, **gegenereerd** met `python3 gen_cards.py` uit `lp_data.py` en `lp_extra.py`. Pas niet met de hand aan. |
+| `engine.js` | profiel → deckgewichten, leren van feedback |
+| `logic.js` | kaart kiezen voor het moment, statistiek, meerdaags, back-up-herinnering |
+| `dagboek.js` | stemming, koppeling aan kaarten, weekterugblik, voorstellen |
+| `uitleg.js` | tekst van de handleiding in de app |
+| `store.js` | IndexedDB |
+| `sw.js` | service worker: eerst het netwerk, de cache als je offline bent |
 
-## Hosten (GitHub Pages)
-1. Ga in de repo naar **Settings → Pages → Deploy from a branch**, kies `main` en `/ (root)`.
-2. De app staat dan op `https://newspeedynl.github.io/gelukspoor/`. Alle paden zijn relatief, dus dat werkt zonder aanpassingen.
+```bash
+npm test          # unit tests (Node 22), draaien ook op GitHub Actions
+python3 gen_cards.py   # na wijzigingen in lp_data.py / lp_extra.py
+```
 
-### Later: overstappen naar gelukspoor.nl
-1. Voeg een bestand `CNAME` toe met als inhoud `gelukspoor.nl` en zet bij Pages **Enforce HTTPS** aan.
-2. Let op: een app die al vanaf github.io is geïnstalleerd, houdt zijn eigen opslag. Maak daar eerst een back-up (Meer → Back-up) en zet die terug in de nieuwe app.
-3. DNS bij je registrar:
-   - `A` @ → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
-   - `AAAA` @ → `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`
-   - `CNAME` www → `newspeedynl.github.io`
+Verhoog na elke wijziging `CACHE` in `sw.js` (`gelukspoor-v6`, …), zodat geïnstalleerde apps de update ophalen.
+
+## Hosting
+GitHub Pages vanaf `main` / `(root)`, met het eigen domein uit `CNAME` (gelukspoor.nl). De DNS staat bij TransIP: 4× A en 4× AAAA naar GitHub Pages, en `www`, `vonk` en `slaap` als CNAME naar `newspeedynl.github.io.`
+
+## Meedoen
+Gelukspoor is een eenmansproject. Feedback, ideeën voor kaarten en een kritische blik van professionals (fysio, POH-GGZ, coaches) zijn welkom: open een issue of mail naar info@gelukspoor.nl.
 
 ## Disclaimer
-Gelukspoor stelt geen diagnose. Bij hoge scores adviseert de app de huisarts, bij signalen van een crisis toont hij 113.
+Gelukspoor stelt geen diagnose en is geen behandeling. Bij hoge scores adviseert de app de huisarts, bij signalen van een crisis toont hij 113.

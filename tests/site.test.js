@@ -42,9 +42,8 @@ test("domein en pagina's aanwezig, geen oude naam meer", () => {
   }
 });
 
-test("app: treinwoorden in de rit, maar niet in de 113-melding", () => {
+test("app: geen treinjargon meer in de flow", () => {
   const app = lees("app.js");
-  for (const w of ["Inchecken", "Uitchecken", "zijspoor", "Tussenstop"]) assert.match(app, new RegExp(w));
-  const crisis = app.split("\n").filter((r) => /113/.test(r)).join("\n");
-  assert.doesNotMatch(crisis, /spoor|station|inchecken|uitchecken|trein|rit\b|conducteur|wissel/i);
+  for (const w of ["Starten", "Afronden", "Startgevoel", "Geparkeerd"]) assert.match(app, new RegExp(w));
+  assert.doesNotMatch(app, /inchecken|uitchecken|zijspoor|tussenstop|instapgevoel|volg het spoor/i);
 });

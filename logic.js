@@ -158,3 +158,9 @@ export function progress(cards, logs) {
 export function validBackup(obj) {
   return !!obj && obj.app === "gelukspoor" && Array.isArray(obj.logs) && Array.isArray(obj.custom);
 }
+
+/** Back-up-herinnering: vanaf 5 logboekregels, als er nog nooit of meer dan `dagen` geleden een back-up is gemaakt. */
+export function backupNodig(aantalLogs, laatste, now = Date.now(), dagen = 30) {
+  if (aantalLogs < 5) return false;
+  return !laatste || now - new Date(laatste).getTime() > dagen * 864e5;
+}
