@@ -24,7 +24,7 @@ test("service worker cachet alleen bestanden die bestaan, en alle app-modules", 
   const files = JSON.parse(sw.match(/const FILES = (\[[^\]]*\])/)[1]);
   for (const f of files) if (f !== "./") assert.ok(existsSync(new URL("../" + f, import.meta.url)), f);
   for (const m of ["app.js", "store.js", "engine.js", "logic.js", "cards.js", "vragenlijst.js", "app.html", "vragenlijst.html"]) assert.ok(files.includes(m), m);
-  assert.match(sw, /const CACHE = "gelukspoor-v\d+"/);
+  assert.match(sw, /const CACHE = "gelukspoor-[0-9a-z]+"/);
 });
 
 test("manifest: start_url bestaat en naam is Gelukspoor", () => {

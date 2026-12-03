@@ -1,3 +1,4 @@
+import { esc, lokaalHtml } from "./kern/util.js";
 import { CATS, CARDS } from "./cards.js";
 import { maakKaart } from "./kern/kaart.js";
 import { bouwDeck, verwerkFeedback, REDENEN, opbouwActief } from "./engine.js";
@@ -10,7 +11,6 @@ import { UITLEG } from "./uitleg.js";
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const catInfo = (id) => (id === "E" ? { id: "E", naam: "Eigen kaarten", sub: "Wat jij ontdekt hebt" } : CATS.find((c) => c.id === id));
 const allCards = async () => [...CARDS, ...(await DB.all("custom"))];
 const fmtDate = (d) => new Date(d).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" });
@@ -104,7 +104,7 @@ async function screenHome() {
   const parkedCards = cards.filter((c) => parked.includes(c.nr));
   const [prof, met] = [await getProfiel(), await getMetingen()];
   const lastCheck = [prof?.datum, ...met.map((m) => m.datum)].filter(Boolean).sort().pop();
-  const banner = !prof ? `<div class="panel" style="border-left:6px solid var(--gold)"><b>Eerst jou leren kennen</b>
+  const banner = !prof ? `${lokaalHtml({ app: "Gelukspoor", wat: "je profiel, dagboek, logboek en foto's" })}<div class="panel" style="border-left:6px solid var(--gold)"><b>Eerst jou leren kennen</b>
       <p class="hint" style="margin:6px 0">Doe de vragenlijst (snel ±5 min of volledig ±15 min). Daarna worden de kaarten voor jou gekozen en leren ze van je ervaringen.</p>
       <a class="btn gold" style="text-align:center;text-decoration:none" href="vragenlijst.html">Start de vragenlijst</a>
       <button class="btn ghost" id="heb-code">Ik heb al een profielcode</button></div>`
