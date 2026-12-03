@@ -1,0 +1,13 @@
+name: Iets werkt niet
+description: Meld een fout
+labels: [bug]
+body:
+  - type: textarea
+    id: wat
+    attributes: { label: Wat gebeurde er en wat verwachtte je? }
+    validations: { required: true }
+  - type: input
+    id: toestel
+    attributes: { label: Telefoon en browser, placeholder: "bijv. iPhone 13, Safari, op beginscherm" }
+  - type: markdown
+    attributes: { value: "Deel geen persoonlijke antwoorden of dagboekteksten: die blijven op je telefoon." }

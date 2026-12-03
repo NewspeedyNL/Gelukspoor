@@ -58,3 +58,8 @@ Code: MIT (`LICENSE`). Kaartteksten en uitleg: CC BY-NC-SA 4.0, met extra toeste
 
 ## Gedeelde kern
 `kern/` (kaartstijl en kaartinteractie) is gelijk in Gelukspoor, Vonk en Slaap. Pas hem alleen aan in `NewspeedyNL/gelukspoor/kern` en kopieer hem daarna naar de andere repo's. In Vonk en Slaap waarschuwt GitHub Actions als de kopie afwijkt.
+
+## Onderhoud
+- `kern/` bevat alles wat de drie apps delen: kaartstijl en -interactie, basis-CSS (`basis.css`), IndexedDB (`store.js`), hulpfuncties (`util.js`) en de cache-versie (`swversie.mjs`).
+- Na elke wijziging: `npm run versie`. De cache-naam in `sw.js` is dan een hash van alle bestanden; `npm test` faalt als je het vergeet. Met de hand ophogen is niet meer nodig.
+- Tests draaien bij elke push en maandelijks. Issues: sjablonen voor kaartideeën en fouten.

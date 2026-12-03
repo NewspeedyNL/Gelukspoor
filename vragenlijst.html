@@ -36,6 +36,7 @@ code{word-break:break-all;font-size:11px}
 <script type="module">
 import { VRAGEN, SECTIES, volgende, opschonen, voortgang, profiel, naarCode, isCrisis, optiesVan, isKort } from "./vragenlijst.js";
 import { kvSet } from "./store.js";
+import { lokaalHtml } from "./kern/util.js";
 const KEY = "gs-vragenlijst";
 let st; try { st = JSON.parse(localStorage.getItem(KEY)) || null; } catch { st = null; }
 st ??= { a: {}, hist: [], start: false };
@@ -50,7 +51,7 @@ function bar() { const v = voortgang(st.a); $("#bar").style.width = (100 * v.kla
 const telt = () => Object.keys(st.a).filter((k) => k !== "_modus").length;
 function intro() {
   $("#sub").textContent = "vragenlijst";
-  $("#m").innerHTML = `<div class="panel"><h2>Eerst jou leren kennen</h2>
+  $("#m").innerHTML = `${lokaalHtml({ app: "Gelukspoor", wat: "je antwoorden, profiel, dagboek en logboek" })}<div class="panel"><h2>Eerst jou leren kennen</h2>
     <p>Deze vragenlijst bouwt je profiel: je situatie, hoe je je voelt, wat je nodig hebt en wat je wilt. Daarna maakt Gelukspoor jouw kaarten.</p>
     <p class="hint">Hij bevat erkende vragenlijsten (o.a. WHO-5, PHQ-9, GAD-7, De Jong Gierveld, TIPI). Welke vragen je krijgt, hangt af van je antwoorden. Dit is geen diagnose. Je antwoorden blijven op dit apparaat: er gaat niets naar een server.</p>
     <p class="hint">Antwoord eerlijk en snel: je eerste ingeving is meestal de beste.</p></div>
