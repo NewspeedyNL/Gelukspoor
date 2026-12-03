@@ -42,6 +42,8 @@ footer a{color:var(--grey)}
 </style>
 </head>
 <body>
+<div id="taal" style="position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;color:#fff;z-index:9"></div>
+
 <header>
   <img class="logo" src="icons/logo.svg" alt="" width="76" height="76">
   <h1>Gelukspoor</h1>
@@ -98,5 +100,6 @@ addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); prompt = e;
 document.getElementById("install").onclick = async () => { if (!prompt) return; prompt.prompt(); await prompt.userChoice; prompt = null; document.getElementById("install").hidden = true; };
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
+<script type="module" src="taal/start.js"></script>
 </body>
 </html>
