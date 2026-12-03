@@ -1,7 +1,7 @@
 import { CATS, CARDS } from "./cards.js";
 import { bouwDeck, verwerkFeedback, REDENEN, opbouwActief } from "./engine.js";
 import { DB, kvGet, kvSet } from "./store.js";
-import { vanCode } from "./vragenlijst.js";
+import { vanCode, naarCode } from "./vragenlijst.js";
 import { SMILEYS, STEMKLEUR, smiley, stemmingen, stemmingsEffect, stemmingsFactoren, kaartenOpDag, maandKalender, weekTerugblik, topFlop, weekId, MIN_DAGEN, profielSuggestie, pasSuggestieToe, draaiSuggestieTerug } from "./dagboek.js";
 import { STYLE, VRAGEN, DEFAULT_CTX, pickForMoment, categoryStats, catsThisWeek, progress, clampScore, validBackup, dagenVan, lopendStatus, isoDag, telbaar } from "./logic.js";
 
@@ -634,6 +634,8 @@ async function screenBeheer() {
   shell(`
     <div class="panel"><b>Profiel</b>${prof ? `<p class="d">Van ${fmtDate(prof.datum)}</p><p style="font-size:15px">${esc(prof.samenvatting.gevoel)}</p>
       <p style="font-size:15px">${esc(prof.samenvatting.behoefte)} Doel: ${esc(prof.samenvatting.doel)}.</p>` : `<p class="hint">Nog geen profiel.</p>`}
+      ${prof ? `<label class="l">Jouw profielcode</label><textarea id="mijncode" readonly style="font-size:13px;min-height:70px">${esc(naarCode(prof))}</textarea>
+      <button class="btn ghost" id="kopieer-code">Kopieer mijn profielcode</button>` : ""}
       <label class="l">Profielcode plakken</label><textarea id="code" placeholder="GS-PROFIEL-1:…"></textarea>
       <button class="btn" id="imp-prof">Profiel invoeren en deck bouwen</button></div>
     <div class="panel"><b>Jouw deck</b><p class="d">${deck.actief} actieve kaarten${deck.opbouw ? " · opbouwmodus aan" : ""} · ${(learned.retired || []).length} uitgezet</p>
@@ -647,6 +649,11 @@ async function screenBeheer() {
     ${aangenomen.length ? `<div class="panel"><b>Voorstellen die je aannam</b>${aangenomen.map((x) => `<div class="log" style="margin:6px 0"><div class="d">${fmtDate(x.datum)} · ${x.richting === "vaker" ? "vaker" : "minder vaak"} ${esc(catInfo(x.cat)?.naam || x.cat)}</div>
       <button class="btn ghost small delta" data-sgterug="${x.i}">Terugdraaien</button></div>`).join("")}</div>` : ""}
     <button class="btn ghost" id="reset-leren" style="color:#C62828">Geleerde voorkeuren wissen</button>`, { title: "Beheer", sub: "profiel en deck" });
+  if ($("#kopieer-code")) $("#kopieer-code").onclick = async () => {
+    const b = $("#kopieer-code");
+    try { await navigator.clipboard.writeText($("#mijncode").value); b.textContent = "Gekopieerd ✓"; }
+    catch { $("#mijncode").select(); b.textContent = "Selecteer en kopieer de code hierboven"; }
+  };
   $("#imp-prof").onclick = async () => { try { const p = await importProfiel($("#code").value); screenDeckGebouwd(p); } catch (e) { alert(e.message); } };
   document.querySelectorAll("[data-terug]").forEach((b) => (b.onclick = async () => {
     const L = await getLearned(); L.retired = (L.retired || []).filter((n) => n !== +b.dataset.terug); await kvSet("learned", L); screenBeheer();
