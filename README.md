@@ -11,6 +11,7 @@ Kleine stappen naar wat jou blij maakt. Een korte vragenlijst, daarna een persoo
 - **Persoonlijk deck**: het profiel bepaalt het gewicht van elke kaart. Mee wegen: situatie, wat iemand nooit wil, behoeften, contact, persoonlijkheid, interesses, doelen en budget.
 - **Kaart voor nu**: na 6 snelle vragen (tijd, energie, zin, binnen of buiten, wie erbij is, budget) kiest de app een passende kaart. Je kunt een andere kaart vragen of een kaart parkeren als je eerst iets moet regelen.
 - **Doen**: je geeft een startgevoel, voegt foto's en notities toe en geeft een cijfer na afloop. Opdrachten van meerdere dagen krijgen een tussenstand per dag.
+- **Rustig beginnen** (`kern/comfort.js`): elke kaart heeft een niveau 1-3 (`niveauVan` in `engine.js`). De eerste week alleen niveau 1. Een grens-check met 3 voorbeeldkaarten bepaalt het plafond; na 3 kaarten de vraag "Past dit bij je?"; daarna af en toe een uitdaging die het plafond verhoogt als hij bevalt.
 - **Leren**: het oordeel top, oké of niets voor mij, met redenen, past de kaart en vergelijkbare kaarten aan (Jaccard ≥ 0,4).
 - **Opvolging**: elke 14 dagen een check van 1 minuut (WHO-5). Bij laag welzijn staat de opbouwmodus aan, met kleine kaarten. Na 60 dagen volgt het voorstel om de vragenlijst opnieuw te doen.
 - **Veiligheid**: geeft iemand op PHQ-9 vraag 9 een antwoord hoger dan 0, dan toont de app direct een crisisscherm met een hulplijn in de gekozen taal (`kern/hulp.js`: NL 113 en 0800-0113; EN ook Samaritans, 988 en findahelpline.com).

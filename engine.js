@@ -1,6 +1,7 @@
 // Engine: profiel -> deck en leren van feedback. Pure functies, getest met node --test.
 import { CATS } from "./cards.js";
 import { dagenVan } from "./logic.js";
+import { maxNiveau } from "./kern/comfort.js";
 
 export const CAT_IDS = [...CATS.map((c) => c.id), "E"];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -109,13 +110,32 @@ export function gewicht(card, profile, learned = {}, opbouw = false, stemFactor 
 
 export const ACTIEF_DREMPEL = 0.35;
 
-export function bouwDeck(cards, profile, learned = {}, metingen = [], stemFactor = null) {
+// ---------- comfortzone ----------
+/** Niveau 1 (comfortzone) t/m 3 (bijzonder). Eigen kaarten zijn altijd 1; een veld `niveau` op de kaart gaat voor. */
+export function niveauVan(card) {
+  if (card.niveau >= 1 && card.niveau <= 3) return card.niveau;
+  if (card.min == null || card.cat === "E") return 1;
+  const t = deriveTags(card);
+  let p = 0;
+  if (t.has("en:3")) p++;
+  if (t.has("size:groot")) p++;
+  if ((card.budgetNiv ?? 0) >= 2) p++;
+  if (card.cat === "S" || card.cat === "G") p += 2; else if (card.zin === "v") p++;
+  if (card.cat === "N") p++;
+  if (["hoogte", "water", "optreden", "dansen"].some((a) => t.has(`avoid:${a}`))) p++;
+  return p <= 1 ? 1 : p <= 3 ? 2 : 3;
+}
+/** Standaardplafond na de eerste week zolang er geen grens-check is: uit de vragenlijst (comfortzone 1-5). */
+export const standaardPlafond = (profile) => { const u = profile?.voorkeuren?.uitdaging ?? 3; return u <= 2 ? 1 : u >= 5 ? 3 : 2; };
+
+export function bouwDeck(cards, profile, learned = {}, metingen = [], stemFactor = null, comfort = null, now = new Date()) {
   const opbouw = opbouwActief(profile, metingen);
-  const items = cards.map((c) => ({ card: c, w: gewicht(c, profile, learned, opbouw, stemFactor) })).sort((a, b) => b.w - a.w);
+  const max = maxNiveau(comfort, now, standaardPlafond(profile));
+  const items = cards.map((c) => ({ card: c, w: niveauVan(c) <= max ? gewicht(c, profile, learned, opbouw, stemFactor) : 0 })).sort((a, b) => b.w - a.w);
   const actief = items.filter((x) => x.w >= ACTIEF_DREMPEL);
   const perCat = {};
   for (const x of actief) perCat[x.card.cat] = (perCat[x.card.cat] || 0) + 1;
-  return { items, weights: Object.fromEntries(items.map((x) => [x.card.nr, x.w])), actief: actief.length, perCat, opbouw };
+  return { items, weights: Object.fromEntries(items.map((x) => [x.card.nr, x.w])), actief: actief.length, perCat, opbouw, maxNiveau: max };
 }
 
 // ---------- leren van feedback ----------

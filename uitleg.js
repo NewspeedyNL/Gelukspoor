@@ -22,6 +22,11 @@ export const UITLEG = [
     <li>"Niets voor mij" zet een kaart uit. In Meer → Beheer kun je hem terugzetten.</li>
     <li>Elke twee weken vraagt de app om een <b>check van 1 minuut</b> (5 vragen). Gaat het minder goed, dan krijg je eerst kleine, haalbare kaarten.</li>
     <li>Na twee maanden stelt de app voor om de vragenlijst opnieuw te doen, zodat je ziet wat er veranderd is.</li></ul>` },
+  { titel: "Rustig beginnen", html: `<ul>
+    <li><b>Eerste week:</b> je krijgt alleen rustige, haalbare kaarten. Sommige categorieën gaan daarna pas open.</li>
+    <li><b>Grens-check:</b> je ziet drie voorbeeldkaarten en zegt wat bij je past. Die kaarten hoef je niet te doen. Opnieuw doen kan in Meer → Beheer.</li>
+    <li>Na 3 kaarten vraagt de app of het bij je past. Te makkelijk? Dan komt er eerder meer bij. Niet je ding? Dan kies je uit kaarten van andere categorieën.</li>
+    <li><b>Uitdaging:</b> af en toe vraagt de app of je zin hebt in een spannendere kaart. Beviel die, dan komen zulke kaarten vaker.</li></ul>` },
   { titel: "Dagboek en voorstellen", html: `<ul>
     <li>Geef elke avond je dag een smiley (😞 tot 😄). Dat kan in één tik op het startscherm of in het <b>Dagboek</b>, waar je ook meer kunt schrijven.</li>
     <li>Het dagboek koppelt je stemming aan de kaarten die je die dag deed. Op zondag en maandag krijg je een terugblik op je week.</li>
