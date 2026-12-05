@@ -1,3 +1,4 @@
+import { tel } from "./kern/teller.js";
 import { taalKeuzeHtml, koppelTaalKeuze } from "./kern/i18n.js";
 import { hulpKnoppen, hulpTekst } from "./kern/hulp.js";
 import { esc, lokaalHtml } from "./kern/util.js";
@@ -310,7 +311,7 @@ function showCard(c, { cat, skip, ctx = null, relaxed = false, fromParked = fals
     const bestaand = (await getLopend()).find((x) => x.nr === c.nr);
     if (bestaand) return openLopend(bestaand);
     const item = { id: "l" + Date.now(), nr: c.nr, cat: c.cat, titel: c.titel, stap: "voor", voor: null, na: null, dagen: dagenVan(c),
-      start: new Date().toISOString(), checkins: [], notitie: "", fotos: [], ...(uitdaging ? { uitdaging } : {}) };
+      start: new Date().toISOString(), checkins: [], notitie: "", fotos: [], ...(uitdaging ? { uitdaging } : {}) }; tel("kaart-start");
     if (uitdaging) await setComfort(uitdagingGetrokken(await getComfort()));
     await saveLopend(item); screenStart(item);
   });
@@ -452,7 +453,7 @@ async function screenFeedback(it) {
     const log = { nr: it.nr, cat: it.cat, titel: c.titel, voor: it.voor, na: it.na, notitie: [it.notitie, tekst].filter(Boolean).join("\n\n"),
       oordeel: fb.oordeel, redenen: [...fb.redenen], fotos: it.fotos || [], datum: new Date().toISOString(),
       start: it.start, dagen: st.totaal, checkins: it.checkins || [] };
-    await DB.put("logs", log);
+    await DB.put("logs", log); tel("kaart-klaar");
     const { learned, wijzigingen } = verwerkFeedback(await getLearned(), c, { voor: it.voor, na: it.na, oordeel: fb.oordeel, redenen: [...fb.redenen], tekst }, cards);
     await kvSet("learned", learned); await delLopend(it.id);
     if (it.uitdaging) await setComfort(verwerkUitdaging(await getComfort(), it.uitdaging, fb.oordeel === "top" || (fb.oordeel === "oke" && it.na > it.voor), new Date(), standaardPlafond(await getProfiel())));

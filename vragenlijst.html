@@ -36,6 +36,7 @@ code{word-break:break-all;font-size:11px}
 <script type="module">
 import { VRAGEN, SECTIES, volgende, opschonen, voortgang, profiel, naarCode, isCrisis, optiesVan, isKort } from "./vragenlijst.js";
 import { kvSet } from "./store.js";
+import { tel } from "./kern/teller.js";
 import { lokaalHtml } from "./kern/util.js";
 import { hulpKnoppen } from "./kern/hulp.js";
 const KEY = "gs-vragenlijst";
@@ -114,6 +115,7 @@ function vraag(q) {
 }
 
 function resultaat() {
+  tel("vragenlijst-klaar");
   bar(); $("#sub").textContent = "jouw profiel";
   const p = profiel(st.a), s = p.samenvatting, code = naarCode(p);
   $("#m").innerHTML = `
