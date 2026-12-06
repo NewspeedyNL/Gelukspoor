@@ -1,4 +1,5 @@
 import { tel } from "./kern/teller.js";
+import { doneerHtml } from "./kern/doneer.js";
 import { taalKeuzeHtml, koppelTaalKeuze } from "./kern/i18n.js";
 import { hulpKnoppen, hulpTekst } from "./kern/hulp.js";
 import { esc, lokaalHtml } from "./kern/util.js";
@@ -698,7 +699,8 @@ ${prof?.modus === "kort" ? `<a class="btn gold" style="text-align:center;text-de
       <button class="btn ghost" id="exp">⬇️ Back-up downloaden</button>
       <label class="btn ghost" style="text-align:center">⬆️ Back-up terugzetten<input id="imp" type="file" accept="application/json" hidden></label></div>
     <div class="panel"><b>Steun nodig?</b><p class="hint" style="margin:6px 0 0">Blijft het somber? Praat met je huisarts (POH-GGZ).
-      Donkere gedachten? ${hulpTekst()}</p></div>`,
+      Donkere gedachten? ${hulpTekst()}</p></div>
+    ${doneerHtml((await DB.all("logs")).length)}`,
   { title: "Meer", sub: "eigen kaarten en back-up" });
   $("#add").onclick = async () => {
     const t = $("#t").value.trim(), o = $("#o").value.trim();
