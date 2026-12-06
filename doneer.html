@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Doneren · Gelukspoor</title>
+<link rel="stylesheet" href="kern/basis.css">
+</head>
+<body style="font-family:system-ui;max-width:520px;margin:40px auto;padding:0 20px;text-align:center">
+<!-- Vernieuwen: zet hieronder de nieuwe betaallink en einddatum (JJJJ-MM-DD). Alle drie de apps linken naar deze pagina. -->
+<a id="link" data-tot="2026-12-19" href="https://tikkie.me/pay/cjdsdege0dnhu6j9ko49">Doorgaan naar betalen</a>
+<p id="msg">Je wordt doorgestuurd…</p>
+<script>
+  const a = document.getElementById("link");
+  const verlopen = new Date() > new Date(a.dataset.tot + "T23:59:59");
+  if (verlopen) {
+    a.remove();
+    document.getElementById("msg").textContent = "Doneren kan nu even niet. Probeer het over een paar dagen opnieuw. Bedankt voor je steun!";
+  } else location.replace(a.href);
+</script>
+</body>
+</html>

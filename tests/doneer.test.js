@@ -30,3 +30,10 @@ test("doneer: Engelse vertaling, service worker en Meer-scherm", () => {
   assert.match(lees("sw.js"), /"kern\/doneer\.js"/);
   assert.match(lees("app.js"), /doneerHtml\(\(await DB\.all\("logs"\)\)\.length\)/);
 });
+
+test("doneer.html: https-betaallink met geldige einddatum en noindex", () => {
+  const h = lees("doneer.html");
+  assert.match(h, /data-tot="\d{4}-\d{2}-\d{2}" href="https:\/\/[^"]+"/);
+  assert.ok(!Number.isNaN(Date.parse(h.match(/data-tot="([^"]+)"/)[1])));
+  assert.match(h, /name="robots" content="noindex"/);
+});
